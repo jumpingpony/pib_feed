@@ -376,9 +376,7 @@ def run_feed(session: requests.Session, feed: dict, now: dt.datetime) -> int:
                 continue
 
             if it["link"] in merged:
-                if feed["bills"]:
-                    continue  # Bill Track is intentionally excluded from this optimization.
-                break  # newest-first listing has reached published history
+                continue
 
             if feed["key"] in ("prs-bills", "prs-budgets"):
                 fetch_detail(session, it)
