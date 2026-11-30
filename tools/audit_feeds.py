@@ -9,7 +9,9 @@ fails the run when a rule breaks.
 Rules per feed directory:
 
 - ``feed.xml`` exists, is non-empty, parses, and has a ``<channel>``.
-- The channel carries at least one ``<item>``, each with a valid ``<pubDate>``.
+- The channel carries at least one ``<item>``, each with a valid ``<pubDate>``,
+  non-empty ``<title>``, HTTP(S) ``<link>``, non-empty ``<content:encoded>``,
+  and a body distinct from ``<description>``.
 - Items are in reverse-chronological order.
 - The newest item is no older than the feed's cadence allows, so a feed that
   silently stopped publishing is caught.
@@ -56,6 +58,7 @@ FRESH_LIMIT_DAYS = {
     "MONTHLY": 60,
 }
 DEFAULT_CADENCE = "MONTHLY"
+CONTENT_TAG = "{http://purl.org/rss/1.0/modules/content/}encoded"
 
 # Gap checks cover only the recent tail. Every builder merges years of published
 # history, and a backfilled archive has holes where the builder never reached;
@@ -102,6 +105,20 @@ FEED_CADENCE = {
     "visionias_pt-365": "SEASONAL",
     "visionias_mains-365": "SEASONAL",
     "upsc-essentials": "MONTHLY",
+    "ecnmst-world-in-brief": "DAILY",
+    "ft-select": "DAILY",
+    "theprint-opinion": "DAILY",
+    "ecnmst-business": "WEEKLY",
+    "ecnmst-finance-and-economics": "WEEKLY",
+    "theprint-50-word-edit": "WEEKLY",
+    "theprint-diplomacy": "WEEKLY",
+    "ecnmst-leaders": "MONTHLY",
+    "ecnmst-indicators": "MONTHLY",
+    "ecnmst-by-invitation": "MONTHLY",
+    "theprint-essential": "MONTHLY",
+    "theprint-national-interest": "MONTHLY",
+    "theprint-past-forward": "MONTHLY",
+    "toi-swami-nomics": "MONTHLY",
 }
 
 
@@ -132,6 +149,23 @@ def gap_is_accepted(key: str, start: str, end: str, gaps: dict) -> bool:
     )
 
 
+def _item_problems(key: str, item: ET.Element) -> list[str]:
+    """Validate required fields and non-empty distinct content on one item."""
+    out: list[str] = []
+    if not (item.findtext("title") or "").strip():
+        out.append(f"{key}: item without <title>")
+    link = (item.findtext("link") or "").strip()
+    if not link.startswith(("https://", "http://")):
+        out.append(f"{key}: item has invalid <link> {link!r}")
+    content = (item.findtext(CONTENT_TAG) or "").strip()
+    if not content:
+        out.append(f"{key}: item has empty <content:encoded>")
+    desc = (item.findtext("description") or "").strip()
+    if content and desc == content:
+        out.append(f"{key}: <content:encoded> is identical to <description>")
+    return out
+
+
 def audit_feed(key: str, path: str, gaps: dict, now: dt.datetime | None = None) -> list[str]:
     """Violations for one feed.xml; an empty list means the feed is healthy."""
     if not os.path.exists(path) or os.path.getsize(path) == 0:
@@ -149,19 +183,21 @@ def audit_feed(key: str, path: str, gaps: dict, now: dt.datetime | None = None) 
         return [f"{key}: feed has no items"]
 
     problems: list[str] = []
+    date_problems: list[str] = []
     dates: list[dt.datetime] = []
     for item in items:
+        problems.extend(_item_problems(key, item))
         raw = item.findtext("pubDate")
         if not raw:
-            problems.append(f"{key}: item without <pubDate>")
+            date_problems.append(f"{key}: item without <pubDate>")
             continue
         try:
             dates.append(parse_pubdate(raw))
         except (TypeError, ValueError):
-            problems.append(f"{key}: unparseable pubDate {raw!r}")
+            date_problems.append(f"{key}: unparseable pubDate {raw!r}")
 
-    if problems:
-        return problems
+    if date_problems:
+        return problems + date_problems
 
     for newer, older in zip(dates, dates[1:]):
         if newer < older:
