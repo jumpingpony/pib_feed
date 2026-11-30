@@ -203,12 +203,25 @@ def _terms(item: dict) -> list[str]:
     return [t.get("name", "") for g in groups for t in g if t.get("name")]
 
 
+def _format_tags(terms: list[str]) -> str:
+    """Format WP terms as a trailing tags paragraph, or empty when absent."""
+    if not terms:
+        return ""
+    tags_html = ", ".join(escape(t) for t in terms)
+    return f'\n<p class="sco-tags"><em>Tags: {tags_html}</em></p>'
+
+
 def rest_to_item(feed: dict, raw: dict) -> dict | None:
     link = (raw.get("link") or "").strip()
     title = strip_tags(raw.get("title", {}).get("rendered", ""))
     date = _item_date(feed, raw)
     if not link or not title or not date:
         return None
+
+    terms = _terms(raw)
+    if feed.get("detail"):
+        # attach_details() replaces body_html from the HTML page (or drops the item).
+        return {"link": link, "title": title, "date": date, "body_html": "", "terms": terms}
 
     body = ""
     if feed["full"]:
@@ -220,13 +233,23 @@ def rest_to_item(feed: dict, raw: dict) -> dict | None:
             summary = strip_tags(raw.get("excerpt", {}).get("rendered", ""))
         if summary:
             body = f"<p>{escape(summary)}</p>"
+        else:
+            body = f'<p><a href="{escape(link)}">Read on Supreme Court Observer</a></p>'
 
-    terms = _terms(raw)
-    if terms:
-        tags_html = ", ".join(escape(t) for t in terms)
-        body = (body + f'\n<p class="sco-tags"><em>Tags: {tags_html}</em></p>').strip()
-
+    body = (body + _format_tags(terms)).strip()
     return {"link": link, "title": title, "date": date, "body_html": body, "terms": terms}
+
+
+def _cutoff_limit(
+    cutoff: dt.datetime,
+    known_dates: dict[str, dt.datetime],
+    max_items: int | None,
+) -> dt.datetime:
+    """Raise the scan floor to the max_items-th newest item once history fills."""
+    if not max_items or len(known_dates) < max_items:
+        return cutoff
+    nth = sorted(known_dates.values(), reverse=True)[max_items - 1]
+    return max(cutoff, nth)
 
 
 def collect(
@@ -235,10 +258,13 @@ def collect(
     cutoff: dt.datetime,
     known_dates: dict[str, dt.datetime],
 ) -> list[dict]:
-    """Collect new or changed REST items, stopping at an unchanged page."""
+    """Collect new or changed REST items, stopping at an unchanged page or capacity floor."""
     out: list[dict] = []
     page = 1
     pages_checked = 0
+    max_items = feed.get("max_items")
+    limit_date = _cutoff_limit(cutoff, known_dates, max_items)
+
     while True:
         url = (
             f"{API}/{feed['rest_base']}?per_page={PER_PAGE}&page={page}"
@@ -259,7 +285,7 @@ def collect(
         for raw in batch:
             link = (raw.get("link") or "").strip()
             date = _item_date(feed, raw)
-            if date is not None and date < cutoff:
+            if date is not None and date < limit_date:
                 reached_cutoff = True
                 continue
             key = link.rstrip("/")
@@ -276,6 +302,8 @@ def collect(
                 continue
             out.append(item)
             known_dates[key] = item["date"]
+            if max_items and len(known_dates) >= max_items:
+                limit_date = _cutoff_limit(cutoff, known_dates, max_items)
         total_pages = int(r.headers.get("X-WP-TotalPages", "0") or 0)
         if (
             reached_cutoff
@@ -323,9 +351,15 @@ def load_published(session: requests.Session, feed: dict, cutoff: dt.datetime) -
         block = m.group(0).strip()
         link = _block_link(block)
         date = _block_date(block)
-        if not link or date is None or date < cutoff:  # enforce the rolling window
+        if (
+            not link
+            or date is None
+            or date < cutoff  # enforce the rolling window
+            or "<content:encoded>" not in block
+            or "<content:encoded><![CDATA[]]></content:encoded>" in block
+        ):
             continue
-        items[link] = (date, block)
+        items[link.rstrip("/")] = (date, block)
     print(f"  {feed['key']}: loaded {len(items)} published items in window")
     return items
 
@@ -458,10 +492,7 @@ def fetch_detail(session: requests.Session, kind: str, art: dict) -> None:
         f'<p class="feed-orig-date"><strong>Original Publication Date:</strong> '
         f'{art["date"].strftime("%Y-%m-%d")}</p>\n'
     )
-    tags_html = ""
-    if art.get("terms"):
-        tags_html = f'\n<p class="sco-tags"><em>Tags: {", ".join(escape(t) for t in art["terms"])}</em></p>'
-    art["body_html"] = orig_banner + body + tags_html
+    art["body_html"] = orig_banner + body + _format_tags(art.get("terms", []))
     art["detail_ok"] = True
 
 
@@ -482,12 +513,12 @@ def attach_details(session: requests.Session, feed: dict, fresh: list[dict]) -> 
 def run_feed(session: requests.Session, feed: dict, cutoff: dt.datetime) -> int:
     print(f"[{feed['key']}]")
     merged = load_published(session, feed, cutoff)
-    known_dates = {link.rstrip("/"): date for link, (date, _) in merged.items()}
+    known_dates = {key: date for key, (date, _) in merged.items()}
     fresh = collect(session, feed, cutoff, known_dates)
     if feed.get("detail") and fresh:
         fresh = attach_details(session, feed, fresh)
     for art in fresh:
-        merged[art["link"]] = (art["date"], render_item(art).strip())
+        merged[art["link"].rstrip("/")] = (art["date"], render_item(art).strip())
     xml, kept = build_feed(feed, merged)
     write_feed(feed, xml, kept)
     print(f"  {feed['key']}: feed now {kept}")
