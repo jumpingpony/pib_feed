@@ -56,7 +56,8 @@ class TestParseReports(unittest.TestCase):
 
 class TestFetchPacing(unittest.TestCase):
     def test_connect_and_read_timeouts_are_split(self):
-        # A blocked host must fail inside the connect budget, not the read one.
+        # A blocked host must fail inside the connect budget, not the read one,
+        # while leaving enough TLS handshake room for eacpm.gov.in from CI runners.
         session = Mock()
         session.get.return_value = response(text="<html/>")
 
@@ -64,34 +65,41 @@ class TestFetchPacing(unittest.TestCase):
 
         timeout = session.get.call_args.kwargs["timeout"]
         self.assertEqual(timeout, (eacpm.CONNECT_TIMEOUT, eacpm.TIMEOUT))
+        self.assertGreaterEqual(eacpm.CONNECT_TIMEOUT, 15.0)
+        self.assertGreaterEqual(eacpm.TIMEOUT, 30.0)
         self.assertLess(eacpm.CONNECT_TIMEOUT, eacpm.TIMEOUT)
 
-    def test_one_attempt_by_default(self):
-        # The schedule is the retry mechanism for a monthly, single-page source.
-        self.assertEqual(eacpm.RETRIES, 0)
+    def test_retries_once_by_default(self):
+        # Monthly runs cannot afford to drop updates for 30+ days on a single
+        # transient TLS/connect stall.
+        self.assertEqual(eacpm.RETRIES, 1)
 
-    def test_connection_reset_is_retried_when_asked(self):
+    def test_connection_or_timeout_is_retried_with_backoff(self):
         session = Mock()
         session.get.side_effect = [
-            requests.ConnectionError("reset"),
+            requests.ReadTimeout("timed out"),
             response(text="<html>page</html>"),
         ]
-        with patch.object(eacpm, "RETRIES", 1):
+        with patch.object(eacpm, "RETRIES", 1), patch("feeds.eacpm.time.sleep") as mock_sleep:
             self.assertEqual(eacpm.fetch(session, "u"), "<html>page</html>")
         self.assertEqual(session.get.call_count, 2)
+        self.assertEqual(mock_sleep.call_count, 1)
 
     def test_gives_up_after_the_retry_budget(self):
         session = Mock()
         session.get.side_effect = requests.ConnectionError("reset")
-        with patch.object(eacpm, "RETRIES", 2):
+        with patch.object(eacpm, "RETRIES", 2), patch("feeds.eacpm.time.sleep") as mock_sleep:
             self.assertIsNone(eacpm.fetch(session, "u"))
-            self.assertEqual(session.get.call_count, 3)
+        self.assertEqual(session.get.call_count, 3)
+        self.assertEqual(mock_sleep.call_count, 2)
 
     def test_missing_page_is_not_retried(self):
         session = Mock()
         session.get.return_value = response(status=404)
-        self.assertIsNone(eacpm.fetch(session, "u"))
+        with patch.object(eacpm, "RETRIES", 2), patch("feeds.eacpm.time.sleep") as mock_sleep:
+            self.assertIsNone(eacpm.fetch(session, "u"))
         self.assertEqual(session.get.call_count, 1)
+        mock_sleep.assert_not_called()
 
 
 class TestRunReports(unittest.TestCase):

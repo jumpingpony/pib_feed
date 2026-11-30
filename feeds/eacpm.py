@@ -34,6 +34,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from email.utils import format_datetime, parsedate_to_datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -49,11 +50,11 @@ UA = (
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 # --- global tunables ----------------------------------------------------------
-# One listing page per run, so the schedule is the retry: a single attempt with a
-# short connect budget keeps a dead host from holding the job open.
-TIMEOUT = float(os.environ.get("EACPM_TIMEOUT", "20"))
-CONNECT_TIMEOUT = 10.0
-RETRIES = int(os.environ.get("EACPM_RETRIES", "0"))
+# Monthly schedule means one transient TLS/connect stall costs 30+ days if not
+# retried; keep one retry with bounded connect/read budgets.
+TIMEOUT = float(os.environ.get("EACPM_TIMEOUT", "30"))
+CONNECT_TIMEOUT = float(os.environ.get("EACPM_CONNECT_TIMEOUT", "15"))
+RETRIES = int(os.environ.get("EACPM_RETRIES", "1"))
 OUT_DIR = os.environ.get("EACPM_OUT_DIR", "public")
 PUBLISHED_BASE_URL = os.environ.get("EACPM_PUBLISHED_BASE_URL", "").strip().rstrip("/")
 
@@ -86,7 +87,7 @@ def make_session() -> requests.Session:
 
 def fetch(session: requests.Session, url: str) -> str | None:
     last = None
-    for _ in range(RETRIES + 1):
+    for attempt in range(RETRIES + 1):
         try:
             r = session.get(url, timeout=(CONNECT_TIMEOUT, TIMEOUT))
             if r.status_code == 200 and r.text:
@@ -97,6 +98,8 @@ def fetch(session: requests.Session, url: str) -> str | None:
                 return None
         except requests.RequestException as e:  # pragma: no cover - network
             last = str(e)
+        if attempt < RETRIES:
+            time.sleep(2.0)
     if last:
         print(f"  fetch failed {url}: {last}", file=sys.stderr)
     return None
