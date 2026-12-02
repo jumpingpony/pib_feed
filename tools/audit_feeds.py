@@ -105,6 +105,8 @@ FEED_CADENCE = {
     "visionias_pt-365": "SEASONAL",
     "visionias_mains-365": "SEASONAL",
     "upsc-essentials": "MONTHLY",
+    # Notice stream: near-daily, with occasional quiet stretches up to ~10 days.
+    "upsc-whats-new": "WEEKLY",
     "ecnmst-world-in-brief": "DAILY",
     "ft-select": "DAILY",
     "theprint-opinion": "DAILY",

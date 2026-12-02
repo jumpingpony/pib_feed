@@ -30,5 +30,6 @@ DOCS.md section listed below.
 | `scobserver.py` | Supreme Court Observer | Supreme Court Observer feeds (unofficial) |
 | `theprint.py` | ThePrint | ThePrint feeds - full-text (unofficial) |
 | `toi.py` | Times of India op-eds | The Times of India feeds - full-text (unofficial) |
+| `upsc.py` | UPSC What's New notices | UPSC What's New feed (unofficial) |
 | `visioniaspt365.py` | Vision IAS PT 365 and Mains 365 | Current-affairs PDF feeds - Vision IAS, Made Easy, NextIAS (unofficial) |
 """

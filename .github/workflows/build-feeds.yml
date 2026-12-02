@@ -223,6 +223,15 @@ jobs:
               TOI_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
             run: python feeds/toi.py
 
+          - name: Build UPSC What's New feed
+            id: upsc
+            continue-on-error: true
+            env:
+              # The homepage carries ~46 What's New entries, so history
+              # survives past the window by merging with the published feed.
+              UPSC_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
+            run: python feeds/upsc.py
+
       # Runs immediately before the mirror step: the signed epaper PDF urls it
       # mints live ~5 minutes and must still be valid when tools/archive_pdfs.py runs.
       - name: Build Indian Express epaper feeds (UPSC Essentials, Delhi)
@@ -306,6 +315,7 @@ jobs:
             [IndiasWorld]="${{ steps.indiasworld.outcome }}"
             [Frontline]="${{ steps.frontline.outcome }}"
             [TimesOfIndia]="${{ steps.toi.outcome }}"
+            [UPSC]="${{ steps.upsc.outcome }}"
             [ThePrint]="${{ steps.theprint.outcome }}"
             [FT]="${{ steps.ft.outcome }}"
             [Economist]="${{ steps.economist.outcome }}"

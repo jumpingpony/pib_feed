@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>UPSC What's New feed (unofficial, PDF)</title>
+  </head>
+  <body>
+      <outline text="UPSC (unofficial, PDF)" title="UPSC (unofficial, PDF)">
+        <outline type="rss" text="What's New - UPSC" title="What's New - UPSC" xmlUrl="https://jumpingpony.github.io/pib_feed/upsc-whats-new/feed.xml" htmlUrl="https://www.upsc.gov.in/home/"/>
+      </outline>
+  </body>
+</opml>

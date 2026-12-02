@@ -64,6 +64,9 @@
         <outline type="rss" text="Policy Papers - NITI Aayog" title="Policy Papers - NITI Aayog" xmlUrl="https://jumpingpony.github.io/pib_feed/niti_policy-papers/feed.xml" htmlUrl="https://www.niti.gov.in/publications/policy-and-research/policy-paper"/>
         <outline type="rss" text="Annual Reports - NITI Aayog" title="Annual Reports - NITI Aayog" xmlUrl="https://jumpingpony.github.io/pib_feed/niti_annual-reports/feed.xml" htmlUrl="https://www.niti.gov.in/publication/annual-report"/>
       </outline>
+      <outline text="UPSC (unofficial, PDF)" title="UPSC (unofficial, PDF)">
+        <outline type="rss" text="What's New - UPSC" title="What's New - UPSC" xmlUrl="https://jumpingpony.github.io/pib_feed/upsc-whats-new/feed.xml" htmlUrl="https://www.upsc.gov.in/home/"/>
+      </outline>
       <outline text="IPCS (Institute of Peace and Conflict Studies)" title="IPCS (Institute of Peace and Conflict Studies)">
         <outline type="rss" text="Commentaries - IPCS" title="Commentaries - IPCS" xmlUrl="https://jumpingpony.github.io/pib_feed/ipcs-commentaries/feed.xml" htmlUrl="https://www.ipcs.org/commentaries.php"/>
       </outline>
