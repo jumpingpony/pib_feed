@@ -198,9 +198,14 @@ def _nx_page(session: requests.Session, year: int, start: int) -> list[dict]:
     return payload.get("data") or []
 
 
+def _now_ist() -> dt.datetime:
+    return dt.datetime.now(IST)
+
+
 def collect_nextias(session: requests.Session, newest_id: int = 0) -> list[dict]:
     """Enumerate newer magazines, or the bounded archive on a cold start."""
-    this_year = dt.datetime.now(IST).year
+    now = _now_ist()
+    this_year = now.year
     out, seen = [], set()
     for year in range(this_year, ARCHIVE_MIN_YEAR - 1, -1):
         start = 0
@@ -234,12 +239,20 @@ def collect_nextias(session: requests.Session, newest_id: int = 0) -> list[dict]
                 label = f"Monthly Current Affairs — {tm.group(1).title()} {yr}"
                 if crux:
                     label += " (The Crux)"
+                # NextIAS releases issues weeks into the next month; stamp
+                # incremental discoveries with discovery time so feed readers
+                # do not drop them as backdated, while cold starts keep cover dates.
+                pub_date = (
+                    now - dt.timedelta(seconds=len(out))
+                    if newest_id > 0
+                    else dt.datetime(yr, mon, 15 if crux else 1, 12, tzinfo=IST)
+                )
                 out.append(
                     {
                         "id": item_id,
                         "link": pdf,
                         "title": label,
-                        "date": dt.datetime(yr, mon, 15 if crux else 1, 12, tzinfo=IST),
+                        "date": pub_date,
                         "pdf": pdf,
                         "archival_name": f"nextias_monthly-current-affairs_{yr}-{mon:02d}"
                         f"{'_crux' if crux else ''}.pdf",
