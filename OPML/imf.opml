@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>IMF Finance &amp; Development feed (unofficial)</title>
+  </head>
+  <body>
+      <outline text="IMF (International Monetary Fund)" title="IMF (International Monetary Fund)">
+        <outline type="rss" text="Finance &amp; Development - IMF (unofficial)" title="Finance &amp; Development - IMF (unofficial)" xmlUrl="https://jumpingpony.github.io/pib_feed/imf-fandd/feed.xml" htmlUrl="https://www.elibrary.imf.org/view/journals/022/022-overview.xml"/>
+      </outline>
+  </body>
+</opml>

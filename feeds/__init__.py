@@ -17,6 +17,7 @@ DOCS.md section listed below.
 | `ft.py` | FT Select | FT Select feed - full-text (unofficial) |
 | `idsa.py` | MP-IDSA publications | MP-IDSA feeds (unofficial) |
 | `ie_epaper.py` | Indian Express epaper and UPSC Essentials | Indian Express epaper feeds (unofficial) |
+| `imf_fandd.py` | IMF Finance & Development | Finance & Development - IMF (unofficial) |
 | `indianexpress.py` | The Indian Express full text | The Indian Express feeds - full-text (unofficial) |
 | `indiasworld.py` | India's World | India's World feed (unofficial) |
 | `indiatoday.py` | India Today magazine | India Today magazine feed (unofficial) |
