@@ -41,6 +41,7 @@
         <outline type="rss" text="Issue Briefs - MP-IDSA" title="Issue Briefs - MP-IDSA" xmlUrl="https://jumpingpony.github.io/pib_feed/idsa-issue-briefs/feed.xml" htmlUrl="https://idsa.in/publication-type/issuebrief"/>
         <outline type="rss" text="Monographs - MP-IDSA" title="Monographs - MP-IDSA" xmlUrl="https://jumpingpony.github.io/pib_feed/idsa-monographs/feed.xml" htmlUrl="https://idsa.in/publication-type/monograph"/>
         <outline type="rss" text="Backgrounders - MP-IDSA" title="Backgrounders - MP-IDSA" xmlUrl="https://jumpingpony.github.io/pib_feed/idsa-backgrounders/feed.xml" htmlUrl="https://idsa.in/publication-type/backgrounder"/>
+        <outline type="rss" text="News Digests - MP-IDSA" title="News Digests - MP-IDSA" xmlUrl="https://jumpingpony.github.io/pib_feed/idsa-news-digests/feed.xml" htmlUrl="https://idsa.in/news-digests"/>
       </outline>
       <outline text="EAC-PM (Economic Advisory Council to the PM)" title="EAC-PM (Economic Advisory Council to the PM)">
         <outline type="rss" text="Reports - EAC-PM" title="Reports - EAC-PM" xmlUrl="https://jumpingpony.github.io/pib_feed/eacpm-reports/feed.xml" htmlUrl="https://eacpm.gov.in/reports/"/>

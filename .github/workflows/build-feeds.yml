@@ -278,7 +278,7 @@ jobs:
         if: github.event_name != 'push' && github.event.inputs.slow != 'weekly' && github.event.inputs.slow != 'monthly'
         env:
           PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
-          CARRY_KEYS: "idsa-backgrounders,idsa-comments,idsa-issue-briefs,idsa-monographs,ipcs-commentaries,scobserver_cases,scobserver-journal-full,scobserver-reports-full,mygov_bharatmatters,mygov_mannkibaat,mygov_pulsenewsletter,madeeasy-weekly,nextias-magazine,prs-acts,prs-bills,prs-budgets,indiatoday_magazine,imf-fandd"
+          CARRY_KEYS: "idsa-backgrounders,idsa-comments,idsa-issue-briefs,idsa-monographs,idsa-news-digests,ipcs-commentaries,scobserver_cases,scobserver-journal-full,scobserver-reports-full,mygov_bharatmatters,mygov_mannkibaat,mygov_pulsenewsletter,madeeasy-weekly,nextias-magazine,prs-acts,prs-bills,prs-budgets,indiatoday_magazine,imf-fandd"
         run: python tools/carry_forward.py
 
       - name: Carry forward skipped monthly feeds

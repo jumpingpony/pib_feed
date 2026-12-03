@@ -41,6 +41,8 @@ import html
 import os
 import re
 import sys
+import time
+import urllib.parse
 from email.utils import format_datetime, parsedate_to_datetime
 from xml.sax.saxutils import escape
 
@@ -61,6 +63,8 @@ RETRIES = int(os.environ.get("IDSA_RETRIES", "2"))
 MAX_PAGES = int(os.environ.get("IDSA_MAX_PAGES", "60"))
 OUT_DIR = os.environ.get("IDSA_OUT_DIR", "public")
 PUBLISHED_BASE_URL = os.environ.get("IDSA_PUBLISHED_BASE_URL", "").strip().rstrip("/")
+DIGEST_DELAY = float(os.environ.get("IDSA_DIGEST_DELAY", "0.2"))
+ONLY_FEEDS = {k.strip() for k in os.environ.get("IDSA_FEEDS", "").split(",") if k.strip()}
 
 # --- the feeds ----------------------------------------------------------------
 FEEDS = [
@@ -92,6 +96,43 @@ FEEDS = [
         "slug": "backgrounder",
         "max_items": 300,
     },
+    {
+        "key": "idsa-news-digests",
+        "title": "News Digests - MP-IDSA",
+        "desc": "Unofficial consolidated feed of active MP-IDSA news digests and monitors.",
+        "link": f"{BASE}/news-digests",
+        "kind": "digests",
+        "max_items": 100,
+    },
+]
+
+# Active 2025-2026 digest pages under https://idsa.in/news-digests.
+# Order east-asia-economic-monitor ahead of daily-media-updates because IDSA's
+# Daily Media Updates 2026 accordion accidentally lists EAEM PDFs.
+DIGESTS: list[tuple[str, str]] = [
+    ("cyber-digest", "Cyber Digest"),
+    ("korea-newsletter", "Korea Newsletter"),
+    ("west-asia-digest", "West Asia Digest"),
+    ("east-asia-economic-monitor", "East Asia Economic Monitor"),
+    ("daily-media-updates", "Daily Media Updates"),
+    ("east-asia-military-monitor", "East Asia Military Monitor"),
+    ("eurasian-digest", "Eurasian Digest"),
+    ("defence_newsletter", "Defence Newsletter"),
+    ("iran-digest", "Iran Digest"),
+    ("insight-southeast-asia", "Insight Southeast Asia"),
+    ("china-science-and-technology-review", "China Science and Technology Review"),
+    ("china-military-digest", "China Military Digest"),
+    ("us-canada-newsletter", "US-Canada Newsletter"),
+    ("japan-digest", "Japan Digest"),
+    ("non-traditional-security-digest", "Non-Traditional Security Digest"),
+    ("africa-digest", "Africa Digest"),
+    ("terror-tracker", "Terror Tracker"),
+    ("pakistan-news-digest", "Pakistan News Digest"),
+    ("pok-news-digest", "PoK News Digest"),
+    ("strategic-digest", "Strategic Digest"),
+    ("sylloge-on-west-asia", "Sylloge on West Asia"),
+    ("sylloge-on-china", "Sylloge on China"),
+    ("jammu-and-kashmir-digest", "Jammu and Kashmir Digest"),
 ]
 
 
@@ -239,6 +280,16 @@ def fetch_detail(session: requests.Session, it: dict) -> None:
 
 
 def build_body(it: dict) -> str:
+    if it.get("series"):
+        return "\n".join(
+            [
+                f"<p><strong>Digest Series:</strong> {escape(it['series'])}</p>",
+                f"<p><strong>Issue:</strong> {escape(it['issue_label'])}</p>",
+                f'<p><a href="{escape(it["pdf"])}">Download issue (PDF)</a></p>',
+                f'<p><a href="{escape(it["source_url"])}">All issues on MP-IDSA</a></p>',
+            ]
+        )
+
     parts: list[str] = []
 
     # Original publication date banner
@@ -322,7 +373,7 @@ def render_item(it: dict, when: dt.datetime) -> str:
 def build_feed(feed: dict, items: dict[str, tuple[dt.datetime, str]]) -> tuple[str, int]:
     ordered = sorted(items.values(), key=lambda t: t[0], reverse=True)[: feed["max_items"]]
     blocks = [b for _, b in ordered]
-    list_url = f"{BASE}/publication-type/{feed['slug']}"
+    list_url = feed.get("link") or f"{BASE}/publication-type/{feed['slug']}"
     now = format_datetime(dt.datetime.now(IST))
     self_url = f"{PUBLISHED_BASE_URL}/{feed['key']}/feed.xml" if PUBLISHED_BASE_URL else ""
     atom = (
@@ -408,12 +459,269 @@ def run_feed(session: requests.Session, feed: dict, now: dt.datetime) -> int:
     return kept
 
 
+# --- news digests -------------------------------------------------------------
+_IGNORED_DIGEST_PDFS = {"moa-2021-v1.pdf", "fellowship-rules-amended_2011_compressed.pdf"}
+_DIGEST_MONTHS: dict[str, int] = {
+    "january": 1, "jan": 1, "januray": 1,
+    "february": 2, "feb": 2, "feburary": 2,
+    "march": 3, "mar": 3,
+    "april": 4, "apr": 4,
+    "may": 5,
+    "june": 6, "jun": 6,
+    "july": 7, "jul": 7,
+    "august": 8, "aug": 8,
+    "september": 9, "sept": 9, "sep": 9, "setpember": 9,
+    "october": 10, "oct": 10,
+    "november": 11, "nov": 11, "noveber": 11, "novemeber": 11,
+    "december": 12, "dec": 12, "deceember": 12, "decemeber": 12,
+}
+_VOL_ISSUE_RE = re.compile(r"\b(?:Vol(?:ume)?|Issue|No)\.?\s*[-:]?\s*\d+\b", re.I)
+_DMY_YEAR_RE = re.compile(
+    r"(?<![A-Za-z0-9])(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+((?:19|20)\d{2})\b"
+)
+_MDY_YEAR_RE = re.compile(
+    r"\b([A-Za-z]+)\s+(?:\d{1,2}\s*[-–to]+\s*)?(\d{1,2})(?:st|nd|rd|th)?,?\s+((?:19|20)\d{2})\b"
+)
+_MONTH_RANGE_YEAR_RE = re.compile(
+    r"\b([A-Za-z]+)\s*[-–/&]\s*(?:[A-Za-z]+\s*[-–/&]\s*)*([A-Za-z]+),?\s+((?:19|20)\d{2})\b"
+)
+_MONTH_YEAR_CI_RE = re.compile(r"\b([A-Za-z]+),?\s+((?:19|20)\d{2})\b")
+_INNER_AREA_RE = re.compile(r'<div class="[^"]*inner-content-area[^"]*">(.*?)<footer', re.S)
+_ISSUES_HEADING_RE = re.compile(r'<h2[^>]*class="[^"]*heading-bar[^"]*"[^>]*>\s*Issues\s*</h2>', re.I)
+_EA_HEADER_RE = re.compile(r'<h3[^>]*class="[^"]*ea-header[^"]*"[^>]*>(.*?)</h3>', re.S)
+_DIGEST_PDF_LINK_RE = re.compile(r'<a\b[^>]*?href="([^"]+\.pdf)"[^>]*>(.*?)</a>', re.S | re.I)
+_DIGEST_CONTAINER_RE = re.compile(r"<(h3|li|p)\b[^>]*>(.*?)</\1>", re.S | re.I)
+_CURRENT_PREFIX_RE = re.compile(r"^CURRENT\s+ISSUE\s*[|:\-]*\s*", re.I)
+_DOWNLOAD_TAG_RE = re.compile(r"\[\s*(?:DOWNLOAD|PDF|VIEW)\s*\]|\bDOWNLOAD\b", re.I)
+_GENERIC_LINK_TEXT = {"download", "click here", "pdf", "view", "read more", ""}
+
+
+def _canon_pdf_url(raw_href: str, source_url: str) -> str:
+    joined = urllib.parse.urljoin(source_url, html.unescape(raw_href).strip())
+    parsed = urllib.parse.urlsplit(joined)
+    netloc = parsed.netloc.lower()
+    if netloc in {"idsa.in", "www.idsa.in"}:
+        parsed = parsed._replace(scheme="https", netloc="idsa.in")
+    return urllib.parse.urlunsplit(parsed)
+
+
+def _safe_ist_dt(year: int, month: int, day: int) -> dt.datetime:
+    # Clamp day down if an upstream typo gives e.g. 31 in a 30-day month.
+    for d in range(min(day, 31), 0, -1):
+        try:
+            return dt.datetime(year, month, d, 12, tzinfo=IST)
+        except ValueError:
+            continue
+    return dt.datetime(year, month, 1, 12, tzinfo=IST)
+
+
+def _parse_digest_date(label: str, pdf_url: str, year_hint: int | None, now: dt.datetime) -> dt.datetime:
+    # Strip Vol/Issue/No numbers first so "Issue 4 April 2026" is not parsed as 4 April.
+    cleaned = _VOL_ISSUE_RE.sub(" ", label)
+    parsed: dt.datetime | None = None
+
+    dmy_matches = [m for m in _DMY_YEAR_RE.finditer(cleaned) if m.group(2).lower() in _DIGEST_MONTHS]
+    if dmy_matches:
+        m = dmy_matches[-1]
+        parsed = _safe_ist_dt(int(m.group(3)), _DIGEST_MONTHS[m.group(2).lower()], int(m.group(1)))
+
+    if parsed is None:
+        mdy_matches = [m for m in _MDY_YEAR_RE.finditer(cleaned) if m.group(1).lower() in _DIGEST_MONTHS]
+        if mdy_matches:
+            m = mdy_matches[-1]
+            parsed = _safe_ist_dt(int(m.group(3)), _DIGEST_MONTHS[m.group(1).lower()], int(m.group(2)))
+
+    if parsed is None:
+        range_matches = [
+            m
+            for m in _MONTH_RANGE_YEAR_RE.finditer(cleaned)
+            if m.group(1).lower() in _DIGEST_MONTHS and m.group(2).lower() in _DIGEST_MONTHS
+        ]
+        if range_matches:
+            m = range_matches[-1]
+            parsed = _safe_ist_dt(int(m.group(3)), _DIGEST_MONTHS[m.group(2).lower()], 28)
+
+    if parsed is None:
+        my_matches = [m for m in _MONTH_YEAR_CI_RE.finditer(cleaned) if m.group(1).lower() in _DIGEST_MONTHS]
+        if my_matches:
+            m = my_matches[-1]
+            parsed = _safe_ist_dt(int(m.group(2)), _DIGEST_MONTHS[m.group(1).lower()], 15)
+
+    if parsed is None and year_hint is not None:
+        for tok in re.findall(r"[A-Za-z]+", cleaned):
+            mo = _DIGEST_MONTHS.get(tok.lower())
+            if mo:
+                parsed = _safe_ist_dt(year_hint, mo, 15)
+                break
+
+    if parsed is None:
+        fm = re.search(r"(\d{1,2})[-_](\d{1,2})[-_]((?:20)?\d{2})(?=\.pdf$)", pdf_url, re.I)
+        if fm:
+            mo = int(fm.group(2))
+            yr = int(fm.group(3))
+            yr = 2000 + yr if yr < 100 else yr
+            if 1 <= mo <= 12:
+                parsed = _safe_ist_dt(yr, mo, int(fm.group(1)))
+
+    if parsed is None:
+        parsed = _safe_ist_dt(year_hint, 7, 1) if year_hint else now
+
+    # Future cover months like "December 2026" on Dec 3 must not produce future pubDates.
+    return min(parsed, now)
+
+
+def _extract_digest_links(chunk: str, slug: str, source_url: str) -> list[tuple[str, str]]:
+    """Return ordered (pdf_url, issue_label) pairs from an HTML chunk."""
+    # Map each enclosing h3/li/p snippet so "[DOWNLOAD]" anchors recover the surrounding title.
+    containers: list[tuple[int, int, str]] = []
+    for cm in _DIGEST_CONTAINER_RE.finditer(chunk):
+        containers.append((cm.start(), cm.end(), clean(cm.group(2))))
+
+    out: list[tuple[str, str]] = []
+    for am in _DIGEST_PDF_LINK_RE.finditer(chunk):
+        pdf_url = _canon_pdf_url(am.group(1), source_url)
+        fname = pdf_url.rsplit("/", 1)[-1].lower()
+        if fname in _IGNORED_DIGEST_PDFS:
+            continue
+        if slug == "daily-media-updates" and fname.startswith("eaem-"):
+            continue
+
+        label = clean(am.group(2))
+        if label.lower() in _GENERIC_LINK_TEXT or len(label) < 4:
+            pos = am.start()
+            for start, end, text in containers:
+                if start <= pos <= end:
+                    label = _DOWNLOAD_TAG_RE.sub("", _CURRENT_PREFIX_RE.sub("", text)).strip(" |:-")
+                    break
+        label = re.sub(r"\s+", " ", label).strip()
+        if not label:
+            label = fname.rsplit(".", 1)[0]
+        out.append((pdf_url, label))
+    return out
+
+
+def parse_digest_page(
+    slug: str,
+    series: str,
+    html_text: str,
+    years: set[str],
+    now: dt.datetime,
+) -> list[dict]:
+    """Parse CURRENT ISSUE and matching year accordions from one IDSA digest page."""
+    area_m = _INNER_AREA_RE.search(html_text)
+    content = area_m.group(1) if area_m else html_text
+    head_m = _ISSUES_HEADING_RE.search(content)
+    intro = content[: head_m.start()] if head_m else ""
+    body = content[head_m.end() :] if head_m else content
+    source_url = f"{BASE}/news-digest/{slug}"
+
+    results: list[dict] = []
+    seen_pdfs: set[str] = set()
+
+    def _add(pdf_url: str, label: str, year_hint: int | None, filter_by_years: bool) -> None:
+        if pdf_url in seen_pdfs:
+            return
+        cover_date = _parse_digest_date(label, pdf_url, year_hint, now)
+        if filter_by_years and years and str(cover_date.year) not in years:
+            return
+        seen_pdfs.add(pdf_url)
+        results.append(
+            {
+                "link": pdf_url,
+                "pdf": pdf_url,
+                "source_url": source_url,
+                "series": series,
+                "issue_label": label,
+                "title": f"{series} — {label}",
+                "cover_date": cover_date,
+            }
+        )
+
+    for pdf_url, label in _extract_digest_links(intro, slug, source_url):
+        _add(pdf_url, label, None, filter_by_years=True)
+
+    headers = list(_EA_HEADER_RE.finditer(body))
+    if not headers:
+        for pdf_url, label in _extract_digest_links(body, slug, source_url):
+            _add(pdf_url, label, None, filter_by_years=True)
+        return results
+
+    for idx, hm in enumerate(headers):
+        ym = YEAR_RE.search(clean(hm.group(1)))
+        if not ym:
+            continue
+        year_str = ym.group(0)
+        if years and year_str not in years:
+            continue
+        end = headers[idx + 1].start() if idx + 1 < len(headers) else len(body)
+        chunk = body[hm.end() : end]
+        for pdf_url, label in _extract_digest_links(chunk, slug, source_url):
+            _add(pdf_url, label, int(year_str), filter_by_years=False)
+
+    return results
+
+
+def collect_digests(
+    session: requests.Session,
+    now: dt.datetime,
+    digests: list[tuple[str, str]] | None = None,
+) -> list[dict]:
+    """Fetch digest pages for the last two calendar years and sort newest-first."""
+    years = {str(now.year), str(now.year - 1)}
+    targets = digests if digests is not None else DIGESTS
+    ranked: list[tuple[dt.datetime, int, int, dict]] = []
+    seen_pdfs: set[str] = set()
+
+    for digest_idx, (slug, series) in enumerate(targets):
+        if DIGEST_DELAY > 0 and digest_idx > 0:
+            time.sleep(DIGEST_DELAY)
+        page_html = fetch(session, f"{BASE}/news-digest/{slug}")
+        if not page_html:
+            continue
+        for item_idx, it in enumerate(parse_digest_page(slug, series, page_html, years, now)):
+            if it["pdf"] in seen_pdfs:
+                continue
+            seen_pdfs.add(it["pdf"])
+            ranked.append((it["cover_date"], -digest_idx, -item_idx, it))
+
+    ranked.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
+    return [row[3] for row in ranked]
+
+
+def run_digest_feed(session: requests.Session, feed: dict, now: dt.datetime) -> int:
+    """Build or incrementally update the consolidated MP-IDSA news-digests feed."""
+    print(f"[{feed['key']}]")
+    merged = load_published(session, feed["key"])
+    had_published = bool(merged)
+    candidates = collect_digests(session, now)[: feed["max_items"]]
+    new_count = 0
+
+    for rank, it in enumerate(candidates):
+        if it["link"] in merged:
+            continue
+        when = (
+            now - dt.timedelta(seconds=rank)
+            if had_published
+            else min(it["cover_date"], now) - dt.timedelta(seconds=rank)
+        )
+        merged[it["link"]] = (when, render_item(it, when).strip())
+        new_count += 1
+
+    xml, kept = build_feed(feed, merged)
+    write_feed(feed, xml, kept)
+    print(f"  {feed['key']}: +{new_count} new, feed now {kept}")
+    return kept
+
+
 def main() -> int:
     session = make_session()
     now = dt.datetime.now(IST)
     counts: dict[str, int] = {}
     for feed in FEEDS:
-        counts[feed["key"]] = run_feed(session, feed, now)
+        if ONLY_FEEDS and feed["key"] not in ONLY_FEEDS:
+            continue
+        runner = run_digest_feed if feed.get("kind") == "digests" else run_feed
+        counts[feed["key"]] = runner(session, feed, now)
     print("Done:", counts)
     return 0
 

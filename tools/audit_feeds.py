@@ -77,6 +77,7 @@ FEED_CADENCE = {
     "ipcs-commentaries": "SEASONAL",
     "frontline_blog": "SEASONAL",
     "idsa-comments": "MONTHLY",
+    "idsa-news-digests": "MONTHLY",
     "nextias-magazine": "MONTHLY",
     "frontline_magazine": "MONTHLY",
     "scobserver_cases": "SEASONAL",
