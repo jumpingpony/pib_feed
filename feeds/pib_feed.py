@@ -494,6 +494,7 @@ def render_item(a: dict) -> str:
 
 
 def build_feed(feed: dict, items_by_id: dict[int, str]) -> str:
+    now_dt = dt.datetime.now(IST)
     ordered = [
         items_by_id[i]
         for i in sorted(
@@ -501,8 +502,9 @@ def build_feed(feed: dict, items_by_id: dict[int, str]) -> str:
             key=lambda i: (_block_date(items_by_id[i]), i),
             reverse=True,
         )
+        if _block_date(items_by_id[i]) <= now_dt + dt.timedelta(days=1)
     ][: feed["max_items"]]
-    now = format_datetime(dt.datetime.now(IST))
+    now = format_datetime(now_dt)
     self_url = f"{PUBLISHED_BASE_URL}/{feed['key']}/feed.xml" if PUBLISHED_BASE_URL else ""
     atom = (
         f'    <atom:link href="{escape(self_url)}" rel="self" type="application/rss+xml" />\n'
