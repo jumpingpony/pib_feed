@@ -30,6 +30,7 @@ DOCS.md section listed below.
 | `pib_feed.py` | PIB press releases and PMO | PIB RSS feeds - English (unofficial) |
 | `prsindia.py` | PRS Legislative Research | PRS Legislative Research feeds (unofficial) |
 | `scobserver.py` | Supreme Court Observer | Supreme Court Observer feeds (unofficial) |
+| `swarajya.py` | Swarajya commentary and news briefs | Swarajya feeds - full-text (unofficial) |
 | `theprint.py` | ThePrint | ThePrint feeds - full-text (unofficial) |
 | `toi.py` | Times of India op-eds | The Times of India feeds - full-text (unofficial) |
 | `upsc.py` | UPSC What's New notices | UPSC What's New feed (unofficial) |

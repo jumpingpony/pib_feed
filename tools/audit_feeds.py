@@ -124,6 +124,8 @@ FEED_CADENCE = {
     "theprint-national-interest": "MONTHLY",
     "theprint-past-forward": "MONTHLY",
     "toi-swami-nomics": "MONTHLY",
+    "swarajya-commentary": "DAILY",
+    "swarajya-news-brief": "DAILY",
 }
 
 

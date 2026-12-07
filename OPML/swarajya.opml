@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Swarajya feeds (unofficial, full-text)</title>
+  </head>
+  <body>
+      <outline text="Swarajya (unofficial, full-text)" title="Swarajya (unofficial, full-text)">
+        <outline type="rss" text="Commentary &amp; Essays - Swarajya" title="Commentary &amp; Essays - Swarajya" xmlUrl="https://jumpingpony.github.io/pib_feed/swarajya-commentary/feed.xml" htmlUrl="https://swarajyamag.com/section/commentary"/>
+        <outline type="rss" text="News Briefs - Swarajya" title="News Briefs - Swarajya" xmlUrl="https://jumpingpony.github.io/pib_feed/swarajya-news-brief/feed.xml" htmlUrl="https://swarajyamag.com/section/news-brief"/>
+      </outline>
+  </body>
+</opml>
