@@ -13,6 +13,7 @@ DOCS.md section listed below.
 |---|---|---|
 | `eacpm.py` | EAC-PM reports | EAC-PM feeds (unofficial) |
 | `economist.py` | The Economist (app gateway) | The Economist feeds (unofficial) |
+| `financialexpress.py` | The Financial Express Opinion | The Financial Express Opinion feed - full-text (unofficial) |
 | `frontline.py` | Frontline magazine and blog | Frontline feeds (unofficial) |
 | `ft.py` | FT Select | FT Select feed - full-text (unofficial) |
 | `idsa.py` | MP-IDSA publications | MP-IDSA feeds (unofficial) |

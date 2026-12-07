@@ -71,6 +71,7 @@ FEED_CADENCE = {
     "indianexpress-opinion": "DAILY",
     "indianexpress-explained": "DAILY",
     "indianexpress-delhi": "DAILY",
+    "financialexpress-opinion": "DAILY",
     "pmo": "DAILY",
     "madeeasy-weekly": "WEEKLY",
     "indiatoday_magazine": "WEEKLY",

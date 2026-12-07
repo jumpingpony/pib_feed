@@ -146,6 +146,13 @@ jobs:
               IE_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
             run: python feeds/indianexpress.py
 
+          - name: Build The Financial Express opinion feed
+            id: financialexpress
+            continue-on-error: true
+            env:
+              FE_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
+            run: python feeds/financialexpress.py
+
           - name: Build ThePrint feeds
             id: theprint
             continue-on-error: true
@@ -316,6 +323,7 @@ jobs:
             [MP-IDSA]="${{ steps.idsa.outcome }}"
             [EAC-PM]="${{ steps.eacpm.outcome }}"
             [IndianExpress]="${{ steps.indianexpress.outcome }}"
+            [FinancialExpress]="${{ steps.financialexpress.outcome }}"
             [IE-epaper]="${{ steps.ie_epaper.outcome }}"
             [IndiaToday]="${{ steps.indiatoday.outcome }}"
             [NITI]="${{ steps.niti.outcome }}"

@@ -55,6 +55,9 @@
         <outline type="rss" text="UPSC Essentials - Indian Express" title="UPSC Essentials - Indian Express" xmlUrl="https://jumpingpony.github.io/pib_feed/upsc-essentials/feed.xml" htmlUrl="https://epaper.indianexpress.com/t/23812/latest"/>
         <outline type="rss" text="Delhi Edition - Indian Express" title="Delhi Edition - Indian Express" xmlUrl="https://jumpingpony.github.io/pib_feed/indianexpress-delhi/feed.xml" htmlUrl="https://epaper.indianexpress.com/t/226/latest"/>
       </outline>
+      <outline text="The Financial Express (unofficial, full-text)" title="The Financial Express (unofficial, full-text)">
+        <outline type="rss" text="Opinion - The Financial Express" title="Opinion - The Financial Express" xmlUrl="https://jumpingpony.github.io/pib_feed/financialexpress-opinion/feed.xml" htmlUrl="https://www.financialexpress.com/opinion/"/>
+      </outline>
       <outline text="India Today (unofficial, full-text)" title="India Today (unofficial, full-text)">
         <outline type="rss" text="Magazine - India Today" title="Magazine - India Today" xmlUrl="https://jumpingpony.github.io/pib_feed/indiatoday_magazine/feed.xml" htmlUrl="https://www.indiatoday.in/magazine"/>
       </outline>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>The Financial Express feeds (unofficial, full-text)</title>
+  </head>
+  <body>
+      <outline text="The Financial Express (unofficial, full-text)" title="The Financial Express (unofficial, full-text)">
+        <outline type="rss" text="Opinion - The Financial Express" title="Opinion - The Financial Express" xmlUrl="https://jumpingpony.github.io/pib_feed/financialexpress-opinion/feed.xml" htmlUrl="https://www.financialexpress.com/opinion/"/>
+      </outline>
+  </body>
+</opml>
