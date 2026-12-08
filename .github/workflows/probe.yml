@@ -1,0 +1,26 @@
+name: Probe psa.gov.in reachability
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe URLs in fresh processes
+        run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
+
+          probe() {
+            label="$1"
+            url="$2"
+            extra="$3"
+            echo "=== $label ==="
+            curl -sS -L -A "$UA" $extra -o /tmp/resp.bin -w "status=%{http_code} type=%{content_type} size=%{size_download} time_total=%{time_total}s url_effective=%{url_effective}\n" "$url" || echo "curl failed: $?"
+            sleep 1
+          }
+
+          probe "listing" "https://www.psa.gov.in/publications" ""
+          probe "detail" "https://www.psa.gov.in/publication/understanding-rd-india-scale-intensity-and-participation/11046" ""
+          probe "pdf_range" "https://www.psa.gov.in/CMS/web/sites/default/files/2026-12/Understanding_RD_in_India_Scale_intensity_and_participation_20261204092806.pdf" "-r 0-4095"
+          probe "control" "https://example.com/" ""
