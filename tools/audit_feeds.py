@@ -90,6 +90,7 @@ FEED_CADENCE = {
     "niti_working-papers": "SEASONAL",
     "niti_annual-reports": "SEASONAL",
     "eacpm-reports": "SEASONAL",
+    "psa-publications": "SEASONAL",
     "prs-budgets": "SEASONAL",
     "prs-acts": "SEASONAL",
     "prs-bills": "SEASONAL",

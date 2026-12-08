@@ -29,6 +29,7 @@ DOCS.md section listed below.
 | `niti.py` | NITI Aayog publications | NITI Aayog publication feeds (unofficial) |
 | `pib_feed.py` | PIB press releases and PMO | PIB RSS feeds - English (unofficial) |
 | `prsindia.py` | PRS Legislative Research | PRS Legislative Research feeds (unofficial) |
+| `psa.py` | Office of the PSA publications | PSA publications feed (unofficial) |
 | `scobserver.py` | Supreme Court Observer | Supreme Court Observer feeds (unofficial) |
 | `swarajya.py` | Swarajya commentary and news briefs | Swarajya feeds - full-text (unofficial) |
 | `theprint.py` | ThePrint | ThePrint feeds - full-text (unofficial) |

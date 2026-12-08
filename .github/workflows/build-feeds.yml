@@ -195,6 +195,13 @@ jobs:
               EACPM_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
             run: python feeds/eacpm.py
 
+          - name: Build PSA publications feed
+            id: psa
+            continue-on-error: true
+            env:
+              PSA_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
+            run: python feeds/psa.py
+
           - name: Build India Today magazine feed
             if: github.event_name == 'push' || github.event.inputs.slow == 'weekly' || github.event.inputs.slow == 'monthly'
             id: indiatoday
@@ -329,6 +336,7 @@ jobs:
             [PRSIndia]="${{ steps.prsindia.outcome }}"
             [MP-IDSA]="${{ steps.idsa.outcome }}"
             [EAC-PM]="${{ steps.eacpm.outcome }}"
+            [PSA]="${{ steps.psa.outcome }}"
             [IndianExpress]="${{ steps.indianexpress.outcome }}"
             [FinancialExpress]="${{ steps.financialexpress.outcome }}"
             [IE-epaper]="${{ steps.ie_epaper.outcome }}"

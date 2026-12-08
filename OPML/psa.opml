@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>PSA publications feed (unofficial)</title>
+  </head>
+  <body>
+      <outline text="PSA (Office of the Principal Scientific Adviser)" title="PSA (Office of the Principal Scientific Adviser)">
+        <outline type="rss" text="Publications &amp; Reports - PSA" title="Publications &amp; Reports - PSA" xmlUrl="https://jumpingpony.github.io/pib_feed/psa-publications/feed.xml" htmlUrl="https://www.psa.gov.in/publications"/>
+      </outline>
+  </body>
+</opml>

@@ -46,6 +46,9 @@
       <outline text="EAC-PM (Economic Advisory Council to the PM)" title="EAC-PM (Economic Advisory Council to the PM)">
         <outline type="rss" text="Reports - EAC-PM" title="Reports - EAC-PM" xmlUrl="https://jumpingpony.github.io/pib_feed/eacpm-reports/feed.xml" htmlUrl="https://eacpm.gov.in/reports/"/>
       </outline>
+      <outline text="PSA (Office of the Principal Scientific Adviser)" title="PSA (Office of the Principal Scientific Adviser)">
+        <outline type="rss" text="Publications &amp; Reports - PSA" title="Publications &amp; Reports - PSA" xmlUrl="https://jumpingpony.github.io/pib_feed/psa-publications/feed.xml" htmlUrl="https://www.psa.gov.in/publications"/>
+      </outline>
       <outline text="FT Select (unofficial, full-text)" title="FT Select (unofficial, full-text)">
         <outline type="rss" text="FT - Select" title="FT - Select" xmlUrl="https://jumpingpony.github.io/pib_feed/ft-select/feed.xml" htmlUrl="https://www.ft.com/"/>
       </outline>
