@@ -10,4 +10,5 @@ scratch/
 .inoreader_migration_state.json
 .todo/
 .agents/skills/add-feed/
+tools/inoreader/
 /*.md
