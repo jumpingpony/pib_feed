@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Inoreader 1-to-1 subscription migration CLI with strict quota management.
 
-Credentials come from `.inoreaderconfig`; progress is written to
-`.inoreader_migration_state.json`. Both live at the repo root and are
-git-ignored.
+Credentials come from `~/.inoreaderconfig`; progress is written to
+`.inoreader_migration_state.json` at the repo root (git-ignored).
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ import requests
 
 BASE_API = "https://www.inoreader.com/reader/api/0"
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-CONFIG_FILE = os.path.join(ROOT_DIR, ".inoreaderconfig")
+CONFIG_FILE = os.path.join(os.path.expanduser("~"), ".inoreaderconfig")
 STATE_FILE = os.path.join(ROOT_DIR, ".inoreader_migration_state.json")
 
 USER_AGENT = (
@@ -39,7 +38,7 @@ class RunMode(enum.Enum):
 
 
 def load_credentials() -> dict:
-    """Load OAuth credentials from local .inoreaderconfig."""
+    """Load OAuth credentials from ~/.inoreaderconfig."""
     path = CONFIG_FILE
     if not os.path.exists(path):
         print(f"Credentials not found at {path} (see .inoreaderconfig.example)", file=sys.stderr)

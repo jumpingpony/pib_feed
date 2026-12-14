@@ -2,7 +2,7 @@
 """Inoreader OAuth 2.0 helper.
 
 Exchanges authorization code for access and refresh tokens, tests API access,
-and saves the credentials into .inoreaderconfig (git-ignored; copy
+and saves the credentials into ~/.inoreaderconfig (copy
 .inoreaderconfig.example for a fresh setup).
 
 Usage:
@@ -34,7 +34,7 @@ import requests
 TOKEN_URL = "https://www.inoreader.com/oauth2/token"
 USER_INFO_URL = "https://www.inoreader.com/reader/api/0/user-info"
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CONFIG_FILE = os.path.join(ROOT_DIR, ".inoreaderconfig")
+CONFIG_FILE = os.path.join(os.path.expanduser("~"), ".inoreaderconfig")
 
 
 def load_creds() -> dict:
