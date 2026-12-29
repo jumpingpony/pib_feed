@@ -1,4 +1,4 @@
-name: Probe psa.gov.in reachability
+name: Probe foreignaffairs.com reachability
 
 on:
   workflow_dispatch:
@@ -14,13 +14,20 @@ jobs:
           probe() {
             label="$1"
             url="$2"
-            extra="$3"
+            shift 2
             echo "=== $label ==="
-            curl -sS -L -A "$UA" $extra -o /tmp/resp.bin -w "status=%{http_code} type=%{content_type} size=%{size_download} time_total=%{time_total}s url_effective=%{url_effective}\n" "$url" || echo "curl failed: $?"
+            curl -sS -L -A "$UA" "$@" -o /tmp/resp.bin -w "status=%{http_code} type=%{content_type} size=%{size_download} time_total=%{time_total}s url_effective=%{url_effective}\n" "$url" || echo "curl failed: $?"
+            if [ "$label" = "fa_search" ]; then
+              head -c 300 /tmp/resp.bin; echo ""
+            elif [[ "$label" == detail* ]]; then
+              grep -c "article-dropcap--inner" /tmp/resp.bin || true
+            fi
             sleep 1
           }
 
-          probe "listing" "https://www.psa.gov.in/publications" ""
-          probe "detail" "https://www.psa.gov.in/publication/understanding-rd-india-scale-intensity-and-participation/11046" ""
-          probe "pdf_range" "https://www.psa.gov.in/CMS/web/sites/default/files/2026-12/Understanding_RD_in_India_Scale_intensity_and_participation_20261204092806.pdf" "-r 0-4095"
-          probe "control" "https://example.com/" ""
+          probe "browse" "https://www.foreignaffairs.com/browse/response"
+          probe "fa_search" "https://www.foreignaffairs.com/fa-search.php" -X POST -H "Content-Type: application/json" -d '{"query":{"match_all":{}},"post_filter":{"bool":{"must":[{"terms":{"search_api_language":["en","und"]}},{"terms":{"fa_node_type_or_subtype":["Response"]}}]}},"size":5,"from":0,"sort":[{"fa_normalized_date":{"order":"desc"}}]}'
+          probe "detail_1" "https://www.foreignaffairs.com/responses/indian-democracy-crisis"
+          probe "detail_2" "https://www.foreignaffairs.com/responses/executive-founder-banker-spy-morell-cohen"
+          probe "cdn_img" "https://cdn-live.foreignaffairs.com/sites/default/files/styles/_webp_large_1x/public/images/2026/12/21/2026-11-01T230401Z_2096437360_RC2VEOA2JMVY_RTRMADP_3_INDIA-POLITICS.JPG.webp?itok=GE1GfdRZ" -r 0-4095
+          probe "control" "https://example.com/"
