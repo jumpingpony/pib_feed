@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Foreign Affairs Responses feed (unofficial, full-text)</title>
+  </head>
+  <body>
+      <outline text="Foreign Affairs (unofficial, full-text)" title="Foreign Affairs (unofficial, full-text)">
+        <outline type="rss" text="Responses - Foreign Affairs" title="Responses - Foreign Affairs" xmlUrl="https://jumpingpony.github.io/pib_feed/foreignaffairs-responses/feed.xml" htmlUrl="https://www.foreignaffairs.com/browse/response"/>
+      </outline>
+  </body>
+</opml>

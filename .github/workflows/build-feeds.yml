@@ -169,6 +169,13 @@ jobs:
               SW_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
             run: python feeds/swarajya.py
 
+          - name: Build Foreign Affairs Responses feed
+            id: foreignaffairs
+            continue-on-error: true
+            env:
+              FA_PUBLISHED_BASE_URL: "${{ steps.pages.outputs.base_url }}"
+            run: python feeds/foreignaffairs.py
+
           - name: Build Made Easy + NextIAS current-affairs feeds
             if: github.event_name == 'push' || github.event.inputs.slow == 'weekly' || github.event.inputs.slow == 'monthly'
             id: meca
@@ -350,6 +357,7 @@ jobs:
             [IMF-FandD]="${{ steps.imf_fandd.outcome }}"
             [ThePrint]="${{ steps.theprint.outcome }}"
             [Swarajya]="${{ steps.swarajya.outcome }}"
+            [ForeignAffairs]="${{ steps.foreignaffairs.outcome }}"
             [FT]="${{ steps.ft.outcome }}"
             [Economist]="${{ steps.economist.outcome }}"
             [ArchivePDFs]="${{ steps.archive_pdfs.outcome }}"

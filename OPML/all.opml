@@ -110,5 +110,8 @@
         <outline type="rss" text="Commentary &amp; Essays - Swarajya" title="Commentary &amp; Essays - Swarajya" xmlUrl="https://jumpingpony.github.io/pib_feed/swarajya-commentary/feed.xml" htmlUrl="https://swarajyamag.com/section/commentary"/>
         <outline type="rss" text="News Briefs - Swarajya" title="News Briefs - Swarajya" xmlUrl="https://jumpingpony.github.io/pib_feed/swarajya-news-brief/feed.xml" htmlUrl="https://swarajyamag.com/section/news-brief"/>
       </outline>
+      <outline text="Foreign Affairs (unofficial, full-text)" title="Foreign Affairs (unofficial, full-text)">
+        <outline type="rss" text="Responses - Foreign Affairs" title="Responses - Foreign Affairs" xmlUrl="https://jumpingpony.github.io/pib_feed/foreignaffairs-responses/feed.xml" htmlUrl="https://www.foreignaffairs.com/browse/response"/>
+      </outline>
   </body>
 </opml>

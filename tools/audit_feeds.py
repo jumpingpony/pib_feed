@@ -127,6 +127,7 @@ FEED_CADENCE = {
     "toi-swami-nomics": "MONTHLY",
     "swarajya-commentary": "DAILY",
     "swarajya-news-brief": "DAILY",
+    "foreignaffairs-responses": "SEASONAL",
 }
 
 
