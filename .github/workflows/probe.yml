@@ -1,4 +1,4 @@
-name: Probe theprint.in reachability
+name: Probe theprint.in discovery surfaces
 
 on:
   workflow_dispatch:
@@ -7,32 +7,28 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe URLs in fresh processes
+      - name: Probe discovery URLs
         run: |
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
 
           probe() {
             label="$1"
             url="$2"
-            shift 2
             echo "=== $label ==="
-            curl -sS -L -A "$UA" "$@" -o /tmp/resp.bin -w "status=%{http_code} type=%{content_type} size=%{size_download} time_total=%{time_total}s url_effective=%{url_effective}\n" "$url" || echo "curl failed: $?"
-            head -c 200 /tmp/resp.bin | tr '\n' ' '; echo ""
-            if [ "$label" = "direct_article" ] || [ "$label" = "relay_article" ]; then
-              grep -c "tdb-block-inner" /tmp/resp.bin || true
-            fi
+            curl -sS -L --max-time 20 -A "$UA" -o /tmp/resp.bin -w "status=%{http_code} type=%{content_type} size=%{size_download} time_total=%{time_total}s\n" "$url" || echo "curl failed: $?"
+            head -c 260 /tmp/resp.bin | tr '\n' ' '; echo ""
             sleep 1
           }
 
-          probe "rss_ni" "https://theprint.in/category/national-interest/feed/"
-          probe "rss_ess" "https://theprint.in/category/theprint-essential/feed/"
-          probe "rss_50w" "https://theprint.in/category/50-word-edit/feed/"
-          probe "rss_dip" "https://theprint.in/category/diplomacy/feed/"
-          probe "rss_pf" "https://theprint.in/category/past-forward/feed/"
-          probe "rss_op" "https://theprint.in/category/opinion/feed/"
-          probe "direct_article" "https://theprint.in/opinion/modis-suit-boot-ki-sarkar-has-found-its-zegna-shoes-aam-aadmi-is-still-barefoot/3138815/"
-          probe "direct_rest" "https://theprint.in/wp-json/wp/v2/posts?categories=5799&per_page=1"
-          probe "relay_rest" "https://theprint-in.translate.goog/wp-json/wp/v2/posts?categories=5799&per_page=1&_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_article" "https://theprint-in.translate.goog/opinion/modis-suit-boot-ki-sarkar-has-found-its-zegna-shoes-aam-aadmi-is-still-barefoot/3138815/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "img_range" "https://staticprintenglish.theprint.in/wp-content/uploads/2026/12/asansol-families-.jpg" -r 0-4095
-          probe "control" "https://example.com/"
+          probe "googlenews" "https://theprint.in/googlenews.xml"
+          probe "sitemap_index" "https://theprint.in/sitemap_index.xml"
+          probe "direct_home" "https://theprint.in/"
+          probe "direct_cat_op" "https://theprint.in/category/opinion/"
+          probe "relay_cat_op" "https://theprint-in.translate.goog/category/opinion/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "relay_cat_ni" "https://theprint-in.translate.goog/category/national-interest/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "relay_cat_ess" "https://theprint-in.translate.goog/category/theprint-essential/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "relay_cat_50w" "https://theprint-in.translate.goog/category/50-word-edit/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "relay_cat_dip" "https://theprint-in.translate.goog/category/diplomacy/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "relay_cat_pf" "https://theprint-in.translate.goog/category/past-forward/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "relay_rss_op" "https://theprint-in.translate.goog/category/opinion/feed/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+          probe "gnews_rss" "https://news.google.com/rss/search?q=site:theprint.in/opinion+when:7d&hl=en-IN&gl=IN&ceid=IN:en"
