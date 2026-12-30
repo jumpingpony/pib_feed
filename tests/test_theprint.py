@@ -107,5 +107,81 @@ class TestAuthorResolution(unittest.TestCase):
         self.assertEqual(theprint.resolve_author(MagicMock(), {"author": 0}, {}), ("", ""))
 
 
+SAMPLE_TDB_HTML = """<!doctype html>
+<html><head>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+  {"@type":"Article","headline":"Reform &amp; Growth","datePublished":"2026-12-29T08:00:00+05:30"},
+  {"@type":"Person","name":"Test Author","description":"Senior Editor at ThePrint."}
+]}
+</script>
+</head><body>
+<div class="tdb_single_content">
+  <div class="tdb-block-inner td-fix-index">
+    <div class="code-block code-block-45"><div class="conversion-box">Stay updated with ThePrint:</div></div>
+    <div id="postexcerpt"><p><p>First paragraph with <a href="https://theprint-in.translate.goog/india/x/?_x_tr_sl=auto&_x_tr_tl=en">relayed link</a>.</p>
+    <div class="code-block code-block-5"><div id="vdo_ai_div"></div></div>
+    <div class="third-para"><p><p>Third paragraph.</p><button class="ap-m-clip-expand">Show Full Article</button></div></div>
+    <div id="postcontent"><p><p><em><strong>Also Read:</strong> <a href="https://theprint.in/a/1/">Noise</a></em></p>
+    <h3><strong>Heading</strong></h3>
+    <p>Final paragraph.</p><p>(Edited by Copy Desk)</p></div>
+  </div>
+</div>
+</body></html>
+"""
+
+
+class TestHtmlAndSitemapDiscovery(unittest.TestCase):
+    def test_parses_tdb_body_strips_noise_and_keeps_jsonld_meta(self):
+        parsed = theprint.parse_article_html(
+            SAMPLE_TDB_HTML,
+            "https://theprint.in/opinion/reform-and-growth/3139000/",
+        )
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["id"], 3139000)
+        self.assertEqual(parsed["title"], "Reform & Growth")
+        self.assertEqual(parsed["author"], "Test Author")
+        self.assertEqual(parsed["bio"], "Senior Editor at ThePrint.")
+        self.assertIn("First paragraph", parsed["body"])
+        self.assertIn('href="https://theprint.in/india/x/"', parsed["body"])
+        self.assertIn("Third paragraph.", parsed["body"])
+        self.assertIn("<h3><strong>Heading</strong></h3>", parsed["body"])
+        self.assertIn("Final paragraph.", parsed["body"])
+        self.assertIn("(Edited by Copy Desk)", parsed["body"])
+        for noise in ("Stay updated with ThePrint", "Show Full Article", "Also Read"):
+            self.assertNotIn(noise, parsed["body"])
+
+    def test_detects_cloudflare_challenge(self):
+        self.assertTrue(theprint.is_challenged("<!DOCTYPE html><html><head><title>Just a moment…</title>"))
+        self.assertFalse(theprint.is_challenged("<?xml version='1.0'?><urlset/>"))
+
+    def test_skips_known_title_and_decodes_new_gnews_item(self):
+        rss_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+            "<item><title>Already Here - ThePrint</title><link>https://news.google.com/rss/articles/OLD</link>"
+            "<pubDate>Tue, 29 Dec 2026 08:00:00 GMT</pubDate></item>"
+            "<item><title>Brand New Column - ThePrint</title><link>https://news.google.com/rss/articles/NEW</link>"
+            "<pubDate>Tue, 29 Dec 2026 09:00:00 GMT</pubDate></item>"
+            "</channel></rss>"
+        ).encode("utf-8")
+        session = MagicMock()
+        session.get.return_value = MagicMock(status_code=200, text=rss_xml.decode("utf-8"), content=rss_xml)
+        feed = theprint.FEEDS[0]
+        cutoff = theprint.dt.datetime(2026, 12, 1, tzinfo=theprint.IST)
+        with patch.object(theprint, "DELAY", 0), patch(
+            "feeds.theprint.decode_gnews_url",
+            return_value="https://theprint.in/national-interest/brand-new/3139999/",
+        ) as mock_dec:
+            urls = theprint.discover_gnews_section(
+                session,
+                feed,
+                existing_ids=set(),
+                existing_titles={theprint.normalize_title_key("Already Here")},
+                cutoff=cutoff,
+            )
+        self.assertEqual(urls, ["https://theprint.in/national-interest/brand-new/3139999/"])
+        self.assertEqual(mock_dec.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
