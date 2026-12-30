@@ -1,4 +1,4 @@
-name: Probe theprint.in discovery surfaces
+name: Probe theprint.in sitemaps and articles
 
 on:
   workflow_dispatch:
@@ -7,28 +7,38 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe discovery URLs
+      - name: Inspect sitemaps and articles
         run: |
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
+          python3 - <<'PY'
+          import re, requests
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
+          s = requests.Session()
+          s.headers.update({"User-Agent": UA})
 
-          probe() {
-            label="$1"
-            url="$2"
-            echo "=== $label ==="
-            curl -sS -L --max-time 20 -A "$UA" -o /tmp/resp.bin -w "status=%{http_code} type=%{content_type} size=%{size_download} time_total=%{time_total}s\n" "$url" || echo "curl failed: $?"
-            head -c 260 /tmp/resp.bin | tr '\n' ' '; echo ""
-            sleep 1
-          }
+          r = s.get("https://theprint.in/googlenews.xml", timeout=20)
+          print("googlenews:", r.status_code, len(r.content))
+          print("head:", r.text[:700])
+          locs = re.findall(r"<loc>([^<]+)</loc>", r.text)
+          print("gnews total urls:", len(locs))
+          for pat in ["/opinion/", "/national-interest/", "/theprint-essential/", "/50-word-edit/", "/diplomacy/", "/past-forward/", "/50-word-edit", "/theprint-essential"]:
+              m = [u for u in locs if pat in u]
+              print(f"  {pat}: {len(m)} {m[:2]}")
 
-          probe "googlenews" "https://theprint.in/googlenews.xml"
-          probe "sitemap_index" "https://theprint.in/sitemap_index.xml"
-          probe "direct_home" "https://theprint.in/"
-          probe "direct_cat_op" "https://theprint.in/category/opinion/"
-          probe "relay_cat_op" "https://theprint-in.translate.goog/category/opinion/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_cat_ni" "https://theprint-in.translate.goog/category/national-interest/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_cat_ess" "https://theprint-in.translate.goog/category/theprint-essential/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_cat_50w" "https://theprint-in.translate.goog/category/50-word-edit/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_cat_dip" "https://theprint-in.translate.goog/category/diplomacy/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_cat_pf" "https://theprint-in.translate.goog/category/past-forward/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "relay_rss_op" "https://theprint-in.translate.goog/category/opinion/feed/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-          probe "gnews_rss" "https://news.google.com/rss/search?q=site:theprint.in/opinion+when:7d&hl=en-IN&gl=IN&ceid=IN:en"
+          sm = s.get("https://theprint.in/sitemap_index.xml", timeout=20)
+          print("sitemap_index:", sm.status_code, len(sm.content))
+          post_sms = [u for u in re.findall(r"<loc>([^<]+)</loc>", sm.text) if "post-sitemap" in u]
+          print("post_sitemaps:", len(post_sms), "last 3:", post_sms[-3:])
+          if post_sms:
+              last_sm = s.get(post_sms[-1], timeout=20)
+              print("last_post_sm:", post_sms[-1], last_sm.status_code, len(last_sm.content), last_sm.text[:400])
+              plocs = re.findall(r"<loc>([^<]+)</loc>", last_sm.text)
+              print("last_post_sm urls:", len(plocs), "tail 5:", plocs[-5:])
+
+          # Check if article HTML carries category classes/JSON-LD for routing!
+          for u in locs[:3]:
+              a = s.get(u, timeout=20)
+              has_body = "tdb_single_content" in a.text
+              sec = re.findall(r'"articleSection"\s*:\s*(\[[^\]]*\]|"[^"]*")', a.text)
+              cats = re.findall(r'class="[^"]*category-([a-z0-9-]+)', a.text)
+              print("article:", u, a.status_code, len(a.content), "has_body=", has_body, "sec=", sec[:2], "cats=", cats[:5])
+          PY
