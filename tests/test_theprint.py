@@ -182,6 +182,30 @@ class TestHtmlAndSitemapDiscovery(unittest.TestCase):
         self.assertEqual(urls, ["https://theprint.in/national-interest/brand-new/3139999/"])
         self.assertEqual(mock_dec.call_count, 1)
 
+    def test_decodes_newest_gnews_items_first_under_cap(self):
+        rss_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+            "<item><title>Older - ThePrint</title><link>https://news.google.com/rss/articles/OLDER</link>"
+            "<pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate></item>"
+            "<item><title>Newer - ThePrint</title><link>https://news.google.com/rss/articles/NEWER</link>"
+            "<pubDate>Tue, 29 Dec 2026 08:00:00 GMT</pubDate></item>"
+            "</channel></rss>"
+        ).encode("utf-8")
+        session = MagicMock()
+        session.get.return_value = MagicMock(status_code=200, text=rss_xml.decode("utf-8"), content=rss_xml)
+        cutoff = theprint.dt.datetime(2026, 12, 1, tzinfo=theprint.IST)
+        with patch.object(theprint, "DELAY", 0), patch.object(
+            theprint, "GNEWS_DECODE_MAX", 1
+        ), patch(
+            "feeds.theprint.decode_gnews_url",
+            return_value="https://theprint.in/national-interest/newer/3139998/",
+        ) as mock_dec:
+            urls = theprint.discover_gnews_section(
+                session, theprint.FEEDS[0], set(), set(), cutoff
+            )
+        self.assertEqual(urls, ["https://theprint.in/national-interest/newer/3139998/"])
+        mock_dec.assert_called_once_with(session, "https://news.google.com/rss/articles/NEWER")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -75,7 +75,7 @@ TIMEOUT = int(os.environ.get("TP_TIMEOUT", "30"))
 RETRIES = int(os.environ.get("TP_RETRIES", "2"))
 MAX_ITEMS = int(os.environ.get("TP_MAX_ITEMS", "300"))
 MAX_FETCH = int(os.environ.get("TP_MAX_FETCH", "80"))
-GNEWS_DECODE_MAX = int(os.environ.get("TP_GNEWS_DECODE_MAX", "25"))
+GNEWS_DECODE_MAX = int(os.environ.get("TP_GNEWS_DECODE_MAX", "40"))
 DELAY = float(os.environ.get("TP_DELAY", "0.25"))
 USER_DELAY = float(os.environ.get("TP_USER_DELAY", "0.5"))
 AUTHOR_BIO_LEN = 300
@@ -705,18 +705,17 @@ def discover_gnews_section(
     except (requests.RequestException, ET.ParseError):
         return []
 
-    out: list[str] = []
-    decoded = 0
+    pending: list[tuple[dt.datetime, str]] = []
     for item in root.findall("./channel/item"):
-        if decoded >= GNEWS_DECODE_MAX:
-            break
         pub_raw = (item.findtext("pubDate") or "").strip()
+        pub_ist = cutoff
         if pub_raw:
             try:
                 pub_dt = parsedate_to_datetime(pub_raw)
                 if pub_dt.tzinfo is None:
                     pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
-                if pub_dt.astimezone(IST) < cutoff:
+                pub_ist = pub_dt.astimezone(IST)
+                if pub_ist < cutoff:
                     continue
             except (TypeError, ValueError):
                 pass
@@ -724,12 +723,20 @@ def discover_gnews_section(
         if tkey and tkey in existing_titles:
             continue
         link = (item.findtext("link") or "").strip()
-        if not link:
-            continue
-        if DELAY > 0:
+        if link:
+            pending.append((pub_ist, link))
+
+    # Google News RSS is relevance-ordered; decode newest items first so
+    # recent days are never starved by older matches under GNEWS_DECODE_MAX.
+    pending.sort(key=lambda pair: pair[0], reverse=True)
+
+    out: list[str] = []
+    for decoded, (_, link) in enumerate(pending):
+        if decoded >= GNEWS_DECODE_MAX:
+            break
+        if DELAY > 0 and decoded > 0:
             time.sleep(DELAY)
         real_url = decode_gnews_url(session, link)
-        decoded += 1
         if not real_url or feed["prefix"] not in real_url:
             continue
         id_m = GUID_ID_RE.search(real_url)
