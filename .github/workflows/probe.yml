@@ -1,4 +1,4 @@
-name: Probe theprint.in sitemaps and articles
+name: Probe theprint.in bypass and metadata
 
 on:
   workflow_dispatch:
@@ -7,42 +7,52 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect sitemaps and articles with curl + python
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Probe curl_cffi, translate.goog, and googlenews metadata
         run: |
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
-
-          echo "=== curl googlenews.xml ==="
-          curl -sS -L --max-time 30 -A "$UA" -o /tmp/gnews.xml -w "status=%{http_code} size=%{size_download} time=%{time_total}s\n" "https://theprint.in/googlenews.xml" || echo "failed $?"
-
-          echo "=== curl sitemap_index.xml ==="
-          curl -sS -L --max-time 30 -A "$UA" -o /tmp/sm_idx.xml -w "status=%{http_code} size=%{size_download} time=%{time_total}s\n" "https://theprint.in/sitemap_index.xml" || echo "failed $?"
-
           python3 - <<'PY'
-          import re, pathlib, subprocess
+          import re
+          import requests
+          from curl_cffi import requests as creq
+
           UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
 
-          gp = pathlib.Path("/tmp/gnews.xml")
-          if gp.exists() and gp.stat().st_size > 100:
-              t = gp.read_text(encoding="utf-8", errors="ignore")
-              print("gnews head:", t[:500].replace("\n", " "))
-              locs = re.findall(r"<loc>([^<]+)</loc>", t)
-              print("gnews locs:", len(locs))
-              for pat in ["/opinion/", "/national-interest/", "/theprint-essential/", "/50-word-edit/", "/diplomacy/", "/past-forward/"]:
-                  m = [u for u in locs if pat in u]
-                  print(f"  {pat}: {len(m)} {m[:2]}")
+          # 1. Inspect googlenews.xml via curl_cffi
+          r = creq.get("https://theprint.in/googlenews.xml", impersonate="chrome", headers={"User-Agent": UA}, timeout=20)
+          print("cffi gnews:", r.status_code, len(r.content))
+          m = re.search(r"<url>.*?</url>", r.text, re.S)
+          print("sample <url>:", m.group(0) if m else None)
 
-          sp = pathlib.Path("/tmp/sm_idx.xml")
-          if sp.exists() and sp.stat().st_size > 100:
-              t = sp.read_text(encoding="utf-8", errors="ignore")
-              post_sms = [u for u in re.findall(r"<loc>([^<]+)</loc>", t) if "post-sitemap" in u]
-              print("post_sitemaps:", len(post_sms), "last 3:", post_sms[-3:])
-              if post_sms:
-                  out = subprocess.run(["curl", "-sS", "-L", "--max-time", "30", "-A", UA, post_sms[-1]], capture_output=True, text=True)
-                  print("last_post_sm len:", len(out.stdout), "head:", out.stdout[:350].replace("\n", " "))
-                  plocs = re.findall(r"<loc>([^<]+)</loc>", out.stdout)
-                  print("last_post_sm locs:", len(plocs), "tail 10:", plocs[-10:])
-                  for u in plocs[-3:]:
-                      a = subprocess.run(["curl", "-sS", "-L", "--max-time", "20", "-A", UA, u], capture_output=True, text=True)
-                      sec = re.findall(r'"articleSection"\s*:\s*(\[[^\]]*\]|"[^"]*")', a.stdout)
-                      print("art:", u, "len=", len(a.stdout), "has_body=", ("tdb_single_content" in a.stdout), "sec=", sec[:2])
+          # 2. Check curl_cffi on REST, RSS, and fresh articles
+          fresh = [
+              "https://theprint.in/opinion/bjp-ucc-womens-rights-gender-equality-muslim-laws/3139567/",
+              "https://theprint.in/50-word-edit/motor-vehicle-law-brake-driving/3139491/",
+              "https://theprint.in/diplomacy/never-allowed-anti-bangladesh-activities-india-rejects-dhakas-baseless-claims-over-hasinas-return-bid/3139807/",
+          ]
+          for label, u in [
+              ("cffi_rest", "https://theprint.in/wp-json/wp/v2/posts?categories=5799&per_page=1"),
+              ("cffi_rss_op", "https://theprint.in/category/opinion/feed/"),
+              ("cffi_rss_ni", "https://theprint.in/category/national-interest/feed/"),
+              ("cffi_art_1", fresh[0]),
+              ("cffi_art_2", fresh[1]),
+              ("cffi_art_3", fresh[2]),
+          ]:
+              resp = creq.get(u, impersonate="chrome", headers={"User-Agent": UA}, timeout=20)
+              print(label, resp.status_code, len(resp.content), "just_a_moment=", ("Just a moment" in resp.text), "body=", ("tdb_single_content" in resp.text))
+
+          # 3. Check translate.goog on the same fresh articles
+          for i, u in enumerate(fresh, 1):
+              tu = u.replace("https://theprint.in/", "https://theprint-in.translate.goog/") + "?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+              resp = requests.get(tu, headers={"User-Agent": UA}, timeout=20)
+              print(f"relay_art_{i}", resp.status_code, len(resp.content), "just_a_moment=", ("Just a moment" in resp.text), "body=", ("tdb_single_content" in resp.text))
+
+          # 4. Check archive.is / webcache / Googlebot / curl_cffi safari
+          for imp in ["chrome124", "safari15_5", "edge101"]:
+              resp = creq.get("https://theprint.in/wp-json/wp/v2/posts?categories=5799&per_page=1", impersonate=imp, timeout=20)
+              print("imp_rest", imp, resp.status_code, len(resp.content), "just_a_moment=", ("Just a moment" in resp.text))
           PY
