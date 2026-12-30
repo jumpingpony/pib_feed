@@ -13,7 +13,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Check post-sitemaps 1262-1263 and fetch sample articles
+      - name: Check post-sitemaps and fetch sample articles
         run: |
           python3 - <<'PY'
           import re, subprocess, time
@@ -21,11 +21,6 @@ jobs:
           from curl_cffi import requests as creq
 
           UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
-
-          # Check curl_cffi without overriding UA on googlenews.xml & sitemap_index.xml
-          for u in ["https://theprint.in/googlenews.xml", "https://theprint.in/sitemap_index.xml"]:
-              r = creq.get(u, impersonate="chrome", timeout=20)
-              print("cffi_no_ua:", u, r.status_code, len(r.content))
 
           sm_xml = subprocess.run(["curl", "-sS", "-L", "--max-time", "20", "-A", UA, "https://theprint.in/sitemap_index.xml"], capture_output=True, text=True).stdout
           post_sms = [u for u in re.findall(r"<loc>([^<]+)</loc>", sm_xml) if "post-sitemap" in u]
@@ -52,16 +47,21 @@ jobs:
           for p, items in found.items():
               print(f"SECTION {p}: {len(items)} items; newest 3 = {items[-3:]}")
 
-          # Fetch newest 1 from each section using curl_cffi (and relay fallback if needed)
           for p, items in found.items():
               if not items:
                   continue
               u, mod = items[-1]
-              r = creq.get(u, impersonate="chrome", timeout=20)
-              ok_cffi = ("tdb_single_content" in r.text)
-              tu = u.replace("https://theprint.in/", "https://theprint-in.translate.goog/") + "?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
-              r2 = requests.get(tu, headers={"User-Agent": UA}, timeout=20)
-              ok_relay = ("tdb_single_content" in r2.text)
-              print(f"FETCH {p}: {u} | cffi={r.status_code}/{len(r.content)}/{ok_cffi} | relay={r2.status_code}/{len(r2.content)}/{ok_relay}")
+              try:
+                  r = creq.get(u, impersonate="chrome", timeout=15)
+                  cffi_res = f"{r.status_code}/{len(r.content)}/{'tdb_single_content' in r.text}"
+              except Exception as e:
+                  cffi_res = f"ERR:{e}"
+              try:
+                  tu = u.replace("https://theprint.in/", "https://theprint-in.translate.goog/") + "?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en"
+                  r2 = requests.get(tu, headers={"User-Agent": UA}, timeout=15)
+                  relay_res = f"{r2.status_code}/{len(r2.content)}/{'tdb_single_content' in r2.text}"
+              except Exception as e:
+                  relay_res = f"ERR:{e}"
+              print(f"FETCH {p}: {u} | cffi={cffi_res} | relay={relay_res}")
               time.sleep(0.5)
           PY
