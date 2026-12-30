@@ -7,38 +7,42 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect sitemaps and articles
+      - name: Inspect sitemaps and articles with curl + python
         run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
+
+          echo "=== curl googlenews.xml ==="
+          curl -sS -L --max-time 30 -A "$UA" -o /tmp/gnews.xml -w "status=%{http_code} size=%{size_download} time=%{time_total}s\n" "https://theprint.in/googlenews.xml" || echo "failed $?"
+
+          echo "=== curl sitemap_index.xml ==="
+          curl -sS -L --max-time 30 -A "$UA" -o /tmp/sm_idx.xml -w "status=%{http_code} size=%{size_download} time=%{time_total}s\n" "https://theprint.in/sitemap_index.xml" || echo "failed $?"
+
           python3 - <<'PY'
-          import re, requests
+          import re, pathlib, subprocess
           UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
-          s = requests.Session()
-          s.headers.update({"User-Agent": UA})
 
-          r = s.get("https://theprint.in/googlenews.xml", timeout=20)
-          print("googlenews:", r.status_code, len(r.content))
-          print("head:", r.text[:700])
-          locs = re.findall(r"<loc>([^<]+)</loc>", r.text)
-          print("gnews total urls:", len(locs))
-          for pat in ["/opinion/", "/national-interest/", "/theprint-essential/", "/50-word-edit/", "/diplomacy/", "/past-forward/", "/50-word-edit", "/theprint-essential"]:
-              m = [u for u in locs if pat in u]
-              print(f"  {pat}: {len(m)} {m[:2]}")
+          gp = pathlib.Path("/tmp/gnews.xml")
+          if gp.exists() and gp.stat().st_size > 100:
+              t = gp.read_text(encoding="utf-8", errors="ignore")
+              print("gnews head:", t[:500].replace("\n", " "))
+              locs = re.findall(r"<loc>([^<]+)</loc>", t)
+              print("gnews locs:", len(locs))
+              for pat in ["/opinion/", "/national-interest/", "/theprint-essential/", "/50-word-edit/", "/diplomacy/", "/past-forward/"]:
+                  m = [u for u in locs if pat in u]
+                  print(f"  {pat}: {len(m)} {m[:2]}")
 
-          sm = s.get("https://theprint.in/sitemap_index.xml", timeout=20)
-          print("sitemap_index:", sm.status_code, len(sm.content))
-          post_sms = [u for u in re.findall(r"<loc>([^<]+)</loc>", sm.text) if "post-sitemap" in u]
-          print("post_sitemaps:", len(post_sms), "last 3:", post_sms[-3:])
-          if post_sms:
-              last_sm = s.get(post_sms[-1], timeout=20)
-              print("last_post_sm:", post_sms[-1], last_sm.status_code, len(last_sm.content), last_sm.text[:400])
-              plocs = re.findall(r"<loc>([^<]+)</loc>", last_sm.text)
-              print("last_post_sm urls:", len(plocs), "tail 5:", plocs[-5:])
-
-          # Check if article HTML carries category classes/JSON-LD for routing!
-          for u in locs[:3]:
-              a = s.get(u, timeout=20)
-              has_body = "tdb_single_content" in a.text
-              sec = re.findall(r'"articleSection"\s*:\s*(\[[^\]]*\]|"[^"]*")', a.text)
-              cats = re.findall(r'class="[^"]*category-([a-z0-9-]+)', a.text)
-              print("article:", u, a.status_code, len(a.content), "has_body=", has_body, "sec=", sec[:2], "cats=", cats[:5])
+          sp = pathlib.Path("/tmp/sm_idx.xml")
+          if sp.exists() and sp.stat().st_size > 100:
+              t = sp.read_text(encoding="utf-8", errors="ignore")
+              post_sms = [u for u in re.findall(r"<loc>([^<]+)</loc>", t) if "post-sitemap" in u]
+              print("post_sitemaps:", len(post_sms), "last 3:", post_sms[-3:])
+              if post_sms:
+                  out = subprocess.run(["curl", "-sS", "-L", "--max-time", "30", "-A", UA, post_sms[-1]], capture_output=True, text=True)
+                  print("last_post_sm len:", len(out.stdout), "head:", out.stdout[:350].replace("\n", " "))
+                  plocs = re.findall(r"<loc>([^<]+)</loc>", out.stdout)
+                  print("last_post_sm locs:", len(plocs), "tail 10:", plocs[-10:])
+                  for u in plocs[-3:]:
+                      a = subprocess.run(["curl", "-sS", "-L", "--max-time", "20", "-A", UA, u], capture_output=True, text=True)
+                      sec = re.findall(r'"articleSection"\s*:\s*(\[[^\]]*\]|"[^"]*")', a.stdout)
+                      print("art:", u, "len=", len(a.stdout), "has_body=", ("tdb_single_content" in a.stdout), "sec=", sec[:2])
           PY
