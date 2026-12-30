@@ -1,4 +1,4 @@
-name: Probe theprint.in category HTML via curl_cffi
+name: Probe Google News RSS decode on runner
 
 on:
   workflow_dispatch:
@@ -13,31 +13,31 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Probe category pages and sitemaps with curl_cffi
+      - name: Test Google News RSS decode and article fetch
         run: |
           python3 - <<'PY'
-          import re, time
-          import requests
+          import html, json, re, requests
           from curl_cffi import requests as creq
 
-          urls = [
-              ("cat_ni", "https://theprint.in/category/national-interest/"),
-              ("cat_ess", "https://theprint.in/category/theprint-essential/"),
-              ("cat_50w", "https://theprint.in/category/50-word-edit/"),
-              ("cat_dip", "https://theprint.in/category/diplomacy/"),
-              ("cat_pf", "https://theprint.in/category/past-forward/"),
-              ("cat_op", "https://theprint.in/category/opinion/"),
-              ("rss_ni", "https://theprint.in/category/national-interest/feed/"),
-              ("rss_op", "https://theprint.in/category/opinion/feed/"),
-              ("sm_1262", "https://theprint.in/post-sitemap1262.xml"),
-              ("rest_op", "https://theprint.in/wp-json/wp/v2/posts?categories=5799&per_page=2"),
-          ]
-          for label, u in urls:
-              try:
-                  r = creq.get(u, impersonate="chrome", timeout=15)
-                  links = re.findall(r"https://theprint\.in/[^\"'<> ]+/\d{6,}/", r.text)
-                  print(f"{label:10s} status={r.status_code} size={len(r.content):7d} cf_jam={'Just a moment' in r.text} links={len(set(links))} sample={sorted(set(links))[:2]}")
-              except Exception as e:
-                  print(f"{label:10s} ERR: {e}")
-              time.sleep(0.5)
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.76 Safari/537.36"
+          for slug in ["national-interest", "past-forward", "opinion", "theprint-essential", "50-word-edit", "diplomacy"]:
+              gn_rss = f"https://news.google.com/rss/search?q=site:theprint.in/{slug}+when:14d&hl=en-IN&gl=IN&ceid=IN:en"
+              r = requests.get(gn_rss, headers={"User-Agent": UA}, timeout=15)
+              links = re.findall(r"<item>.*?<link>([^<]+)</link>", r.text, re.S)
+              decoded = ""
+              if links:
+                  w = requests.get(links[0], headers={"User-Agent": UA}, timeout=15)
+                  m = re.search(r'data-p="([^"]+)"', w.text)
+                  if m:
+                      obj = json.loads(html.unescape(m.group(1)).replace("%.@.", '["garturlreq",'))
+                      p = json.dumps([[["Fbv4je", json.dumps(["garturlreq", obj[1], obj[2], obj[-2], obj[-1]]), None, "generic"]]])
+                      b = requests.post("https://news.google.com/_/DotsSplashUi/data/batchexecute", data={"f.req": p}, headers={"User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"}, timeout=15)
+                      u_m = re.search(r'https://theprint\.in/[^"\\]+', b.text)
+                      if u_m:
+                          decoded = u_m.group(0)
+              art_ok = False
+              if decoded:
+                  a = creq.get(decoded, impersonate="chrome", timeout=15)
+                  art_ok = (a.status_code == 200 and "tdb_single_content" in a.text)
+              print(f"{slug:20s}: items={len(links):3d} decoded={decoded} art_ok={art_ok}")
           PY
