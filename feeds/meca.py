@@ -10,20 +10,18 @@ Two current-affairs PDF sources that publish no RSS:
         each PDF to GitHub Releases immediately after discovery.
 
   nextias-magazine   https://www.nextias.com/current-affairs-magazine
-        Monthly Current Affairs magazines. The two latest are direct PDF links;
-        the full archive is enumerated via the site's AES-encrypted JSON API.
+        Monthly Current Affairs magazines, enumerated via the shared GraphQL
+        API (https://graph.madeeasy.in/graphql) using getListById.
 
-Item body carries the PDF/form link. As with the Vision IAS feeds, an archive
-base can be configured (MECA_ARCHIVE_MODE=archive + MECA_ARCHIVE_BASE_URL) to
-point items at archived copies; the sizeable mirroring itself is left to the
-deploy job (see DOCS.md on size limits). Made Easy PDFs are served from
-`/uploads/Files/`, so they are linked and enclosed like NextIAS.
+Item body carries the PDF link. As with the Vision IAS feeds, an archive base
+can be configured (MECA_ARCHIVE_MODE=archive + MECA_ARCHIVE_BASE_URL) to point
+items at archived copies; the sizeable mirroring itself is left to the deploy
+job (see DOCS.md on size limits).
 
 Output: public/<key>/feed.xml + index.html, merged with the published feed.
 """
 from __future__ import annotations
 
-import base64
 import datetime as dt
 import json
 import os
@@ -33,8 +31,6 @@ from email.utils import format_datetime, parsedate_to_datetime
 from xml.sax.saxutils import escape
 
 import requests
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.padding import PKCS7
 
 ME = "https://www.madeeasy.in"
 ME_WEEKLY = ME + "/weekly-current-affairs"
@@ -48,13 +44,13 @@ ME_LISTS_QUERY = (
 )
 NX = "https://www.nextias.com"
 NX_MAG = NX + "/current-affairs-magazine"
-# NextIAS lists its magazine archive only through an AES-encrypted JSON API
-# (both request and response are AES-256-CBC with a key hardcoded in the site
-# JS). Replaying it yields every month's real PDF URL, back years — far more
-# than the two latest issues linked on the HTML page.
-NX_API = "https://appprod.nextias.com/index.php/api/v1/current-affairs-magazine"
-NX_KEY = "!*@#)($^%1fgv&C=!*@#)($^%1fgv&C=".encode()
-NX_IV = b"gqLOHUioQ0QjhuvI"
+# NextIAS lists its magazine archive via the shared GraphQL API (getListById).
+NX_LIST_ID = "4bf97ed5-01cd-4667-b89e-38b989419009"
+NX_LIST_QUERY = (
+    "query GetListById($listId: ID!) { "
+    "getListById(listId: $listId) { id name status listContent "
+    "{ id contentId type name url sortOrder } } }"
+)
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -225,38 +221,28 @@ def collect_made_easy(session: requests.Session, newest_id: int = 0) -> list[dic
     return out
 
 
-def _nx_enc(obj: dict) -> str:
-    data = json.dumps(obj, separators=(",", ":")).encode()
-    p = PKCS7(128).padder()
-    data = p.update(data) + p.finalize()
-    c = Cipher(algorithms.AES(NX_KEY), modes.CBC(NX_IV)).encryptor()
-    return base64.b64encode(c.update(data) + c.finalize()).decode()
-
-
-def _nx_dec(b64: str) -> str:
-    raw = base64.b64decode(b64)
-    d = Cipher(algorithms.AES(NX_KEY), modes.CBC(NX_IV)).decryptor()
-    out = d.update(raw) + d.finalize()
-    u = PKCS7(128).unpadder()
-    return (u.update(out) + u.finalize()).decode("utf-8", "ignore")
-
-
-def _nx_page(session: requests.Session, year: int, start: int) -> list[dict]:
-    body = _nx_enc({"start_range": start, "month_year": str(year), "lang_type": 0})
-    try:
-        r = session.post(
-            NX_API,
-            data=body,
-            timeout=TIMEOUT,
-            headers={"Content-Type": "text/plain", "Origin": NX, "Referer": NX + "/"},
-        )
-        if r.status_code != 200 or not r.text:
-            return []
-        payload = json.loads(_nx_dec(r.text.split(":")[0]))
-    except (requests.RequestException, ValueError) as e:  # pragma: no cover - network
-        print(f"  nextias api {year}@{start}: {e}", file=sys.stderr)
-        return []
-    return payload.get("data") or []
+def _nx_items(session: requests.Session) -> list[dict]:
+    """Query the shared GraphQL getListById endpoint for NextIAS magazines."""
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Origin": NX,
+        "Referer": NX_MAG,
+    }
+    payload = {"query": NX_LIST_QUERY, "variables": {"listId": NX_LIST_ID}}
+    last = None
+    for _ in range(RETRIES + 1):
+        try:
+            r = session.post(ME_GRAPHQL, json=payload, headers=headers, timeout=TIMEOUT)
+            if r.status_code == 200 and r.text:
+                node = (r.json().get("data") or {}).get("getListById") or {}
+                return node.get("listContent") or []
+            last = f"HTTP {r.status_code}"
+        except (requests.RequestException, ValueError) as e:  # pragma: no cover - network
+            last = str(e)
+    if last:
+        print(f"  nextias graphql failed {NX_LIST_ID}: {last}", file=sys.stderr)
+    return []
 
 
 def _now_ist() -> dt.datetime:
@@ -266,65 +252,57 @@ def _now_ist() -> dt.datetime:
 def collect_nextias(session: requests.Session, newest_id: int = 0) -> list[dict]:
     """Enumerate newer magazines, or the bounded archive on a cold start."""
     now = _now_ist()
-    this_year = now.year
-    out, seen = [], set()
-    for year in range(this_year, ARCHIVE_MIN_YEAR - 1, -1):
-        start = 0
-        while True:
-            recs = _nx_page(session, year, start)
-            if not recs:
-                break
-            newer_on_page = 0
-            for rec in recs:
-                pdf = (rec.get("pdf") or "").strip()
-                title_raw = " ".join((rec.get("title") or "").split())
-                if not pdf or pdf in seen:
-                    continue
-                seen.add(pdf)
-                tm = NX_TITLE_RE.search(title_raw)
-                if not tm:
-                    continue
-                mon = MONTHS_FULL.get(tm.group(1).lower()) or MONTHS.get(tm.group(1)[:3].lower())
-                yr = int(tm.group(2))
-                if not mon:
-                    continue
-                crux = (
-                    "crux" in title_raw.lower()
-                    or "crux" in pdf.lower()
-                    or yr > 2024
-                    or (yr == 2024 and mon >= 12)
-                )
-                item_id = (yr * 100 + mon) * 10 + (1 if crux else 0)
-                if item_id <= newest_id:
-                    continue
-                label = f"Monthly Current Affairs — {tm.group(1).title()} {yr}"
-                if crux:
-                    label += " (The Crux)"
-                # NextIAS releases issues weeks into the next month; stamp
-                # incremental discoveries with discovery time so feed readers
-                # do not drop them as backdated, while cold starts keep cover dates.
-                pub_date = (
-                    now - dt.timedelta(seconds=len(out))
-                    if newest_id > 0
-                    else dt.datetime(yr, mon, 15 if crux else 1, 12, tzinfo=IST)
-                )
-                out.append(
-                    {
-                        "id": item_id,
-                        "link": pdf,
-                        "title": label,
-                        "date": pub_date,
-                        "pdf": pdf,
-                        "archival_name": f"nextias_monthly-current-affairs_{yr}-{mon:02d}"
-                        f"{'_crux' if crux else ''}.pdf",
-                    }
-                )
-                newer_on_page += 1
-            if len(recs) < 6:
-                break
-            start += len(recs)
-            if start > 120:  # safety bound
-                break
+    candidates, seen = [], set()
+    for rec in _nx_items(session):
+        pdf = (rec.get("url") or "").strip()
+        title_raw = " ".join((rec.get("name") or "").split())
+        if not pdf or pdf in seen or (rec.get("type") or "").lower() != "pdf":
+            continue
+        seen.add(pdf)
+        tm = NX_TITLE_RE.search(title_raw)
+        if not tm:
+            continue
+        mon = _month_num(tm.group(1))
+        yr = int(tm.group(2))
+        if not mon or yr < ARCHIVE_MIN_YEAR:
+            continue
+        crux = (
+            "crux" in title_raw.lower()
+            or "crux" in pdf.lower()
+            or yr > 2024
+            or (yr == 2024 and mon >= 12)
+        )
+        item_id = (yr * 100 + mon) * 10 + (1 if crux else 0)
+        if item_id <= newest_id:
+            continue
+        candidates.append((item_id, yr, mon, tm.group(1).title(), crux, pdf))
+
+    # Order newest first so discovery timestamps match issue order.
+    candidates.sort(key=lambda row: row[0], reverse=True)
+    out = []
+    for idx, (item_id, yr, mon, mon_label, crux, pdf) in enumerate(candidates):
+        label = f"Monthly Current Affairs — {mon_label} {yr}"
+        if crux:
+            label += " (The Crux)"
+        # NextIAS releases issues weeks into the next month; stamp
+        # incremental discoveries with discovery time so feed readers
+        # do not drop them as backdated, while cold starts keep cover dates.
+        pub_date = (
+            now - dt.timedelta(seconds=idx)
+            if newest_id > 0
+            else dt.datetime(yr, mon, 15 if crux else 1, 12, tzinfo=IST)
+        )
+        out.append(
+            {
+                "id": item_id,
+                "link": pdf,
+                "title": label,
+                "date": pub_date,
+                "pdf": pdf,
+                "archival_name": f"nextias_monthly-current-affairs_{yr}-{mon:02d}"
+                f"{'_crux' if crux else ''}.pdf",
+            }
+        )
     return out
 
 
@@ -424,7 +402,7 @@ def render_item(key: str, art: dict) -> str:
     else:  # defensive: collectors always resolve a PDF
         body = (
             f'<p><a href="{escape(art["link"])}">{escape(art["title"])}</a> '
-            "— open the Made Easy download form to get the PDF.</p>"
+            "— open the source page to get the PDF.</p>"
         )
         enclosure = ""
     return (

@@ -76,14 +76,24 @@ class TestEditionIds(unittest.TestCase):
     def test_untitled_august_issue_is_detected_as_crux(self):
         # The August 2026 edition ships without "(THE CRUX)" in the listing
         # title; the month itself marks it.
-        record = {
-            "title": "August, 2026",
-            "pdf": "https://www.nextias.com/magazines/monthly-current-affairs-august-2026.pdf",
-        }
-        pages = {(2026, 0): [record]}
-        with patch.object(
-            meca, "_nx_page", side_effect=lambda session, year, start: pages.get((year, start), [])
-        ):
+        records = [
+            {
+                "name": "August, 2026",
+                "type": "pdf",
+                "url": "https://www.nextias.com/magazines/monthly-current-affairs-august-2026.pdf",
+            },
+            {
+                "name": "December, 2023",
+                "type": "pdf",
+                "url": "https://www.nextias.com/magazines/monthly-current-affairs-december-2023.pdf",
+            },
+            {
+                "name": "November, 2026",
+                "type": "video",
+                "url": "https://cdn.example/ignored.mp4",
+            },
+        ]
+        with patch.object(meca, "_nx_items", return_value=records):
             articles = meca.collect_nextias(None, newest_id=0)
 
         self.assertEqual(len(articles), 1)
@@ -93,27 +103,36 @@ class TestEditionIds(unittest.TestCase):
         self.assertEqual(article["archival_name"], "nextias_monthly-current-affairs_2026-08_crux.pdf")
         self.assertEqual(article["date"].day, 15)
 
-    def test_incremental_issue_uses_discovery_date(self):
-        # NextIAS uploads monthly issues weeks into the following month; on
-        # incremental runs, backdating to the cover month drops items in readers.
-        nov_record = {
-            "title": "November, 2026",
-            "pdf": "https://www.nextias.com/magazines/monthly-current-affairs-november-2026.pdf",
-        }
-        oct_record = {
-            "title": "October, 2026",
-            "pdf": "https://www.nextias.com/magazines/monthly-current-affairs-october-2026.pdf",
-        }
-        pages = {(2026, 0): [nov_record, oct_record]}
-        discovered_at = dt.datetime(2026, 12, 12, 9, 0, tzinfo=IST)
-        with patch.object(
-            meca, "_nx_page", side_effect=lambda session, year, start: pages.get((year, start), [])
-        ), patch.object(meca, "_now_ist", return_value=discovered_at):
+    def test_incremental_issue_uses_discovery_date_newest_first(self):
+        # NextIAS uploads monthly issues weeks into the following month and
+        # GraphQL returns listContent unsorted; on incremental runs, stamp
+        # newer issues with later discovery times so readers order them right.
+        records = [
+            {
+                "name": "October, 2026",
+                "type": "pdf",
+                "url": "https://www.nextias.com/magazines/monthly-current-affairs-october-2026.pdf",
+            },
+            {
+                "name": "December, 2026",
+                "type": "pdf",
+                "url": "https://www.nextias.com/magazines/monthly-current-affairs-december-2026.pdf",
+            },
+            {
+                "name": "November, 2026",
+                "type": "pdf",
+                "url": "https://www.nextias.com/magazines/monthly-current-affairs-november-2026.pdf",
+            },
+        ]
+        discovered_at = dt.datetime(2026, 12, 31, 9, 0, tzinfo=IST)
+        with patch.object(meca, "_nx_items", return_value=records), patch.object(
+            meca, "_now_ist", return_value=discovered_at
+        ):
             articles = meca.collect_nextias(None, newest_id=2026101)
 
-        self.assertEqual(len(articles), 1)
-        self.assertEqual(articles[0]["id"], 2026111)
+        self.assertEqual([a["id"] for a in articles], [2026121, 2026111])
         self.assertEqual(articles[0]["date"], discovered_at)
+        self.assertEqual(articles[1]["date"], discovered_at - dt.timedelta(seconds=1))
 
 
 class TestMadeEasyGraphQL(unittest.TestCase):
