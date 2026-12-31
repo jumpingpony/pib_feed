@@ -116,5 +116,97 @@ class TestEditionIds(unittest.TestCase):
         self.assertEqual(articles[0]["date"], discovered_at)
 
 
+class TestMadeEasyGraphQL(unittest.TestCase):
+    def test_collect_parses_dashes_and_cross_year_weeks(self):
+        tree = {
+            meca.ME_ROOT_LIST_ID: [
+                {"id": "y26", "name": "2026", "status": 1},
+                {"id": "y25", "name": "2025", "status": 0},
+            ],
+            "y26": [
+                {
+                    "id": "m12",
+                    "name": "December",
+                    "status": 1,
+                    "listContent": [
+                        {
+                            "name": "27 Dec \u2013 02 Jan",
+                            "type": "pdf",
+                            "url": "https://cdn.example/cross.pdf",
+                        },
+                        {
+                            "name": "18 Dec - 24 Dec",
+                            "type": "pdf",
+                            "url": "https://cdn.example/dec24.pdf",
+                        },
+                        {
+                            "name": "27 Nov \u2013 03 Dec",
+                            "type": "pdf",
+                            "url": "https://cdn.example/dec03.pdf",
+                        },
+                        {
+                            "name": "Ignored video",
+                            "type": "video",
+                            "url": "https://cdn.example/v.mp4",
+                        },
+                    ],
+                }
+            ],
+        }
+        with patch.object(meca, "_me_lists", side_effect=lambda session, list_id: tree.get(list_id, [])):
+            items = meca.collect_made_easy(None, newest_id=2277)
+
+        self.assertEqual([it["id"] for it in items], [20270102, 20261224, 20261203])
+        self.assertEqual(items[0]["title"], "Weekly Current Affairs (27 Dec - 02 Jan, 2027)")
+        self.assertEqual(items[0]["archival_name"], "madeeasy_weekly_2027-01-02.pdf")
+        self.assertEqual(items[1]["title"], "Weekly Current Affairs (18 Dec - 24 Dec, 2026)")
+        self.assertEqual(items[1]["link"], meca.ME_WEEKLY)
+        self.assertEqual(items[1]["pdf"], "https://cdn.example/dec24.pdf")
+
+    def test_run_feed_skips_legacy_items_with_matching_archival_name(self):
+        legacy_xml = """<item>
+          <title>Weekly Current Affairs (04 Dec - 10 Dec, 2026)</title>
+          <guid isPermaLink="false">urn:meca:madeeasy-weekly:2277</guid>
+          <pubDate>Thu, 10 Dec 2026 00:00:00 +0530</pubDate>
+          <enclosure url="https://github.com/jumpingpony/pib_feed/releases/download/madeeasy-weekly-2026/madeeasy_weekly_2026-12-10.pdf" type="application/pdf" />
+        </item>"""
+        candidates = [
+            {
+                "id": 20261217,
+                "link": meca.ME_WEEKLY,
+                "title": "Weekly Current Affairs (11 Dec - 17 Dec, 2026)",
+                "date": dt.datetime(2026, 12, 17, tzinfo=IST),
+                "pdf": "https://cdn.example/dec17.pdf",
+                "archival_name": "madeeasy_weekly_2026-12-17.pdf",
+            },
+            {
+                "id": 20261210,
+                "link": meca.ME_WEEKLY,
+                "title": "Weekly Current Affairs (04 Dec - 10 Dec, 2026)",
+                "date": dt.datetime(2026, 12, 10, tzinfo=IST),
+                "pdf": "https://cdn.example/dec10.pdf",
+                "archival_name": "madeeasy_weekly_2026-12-10.pdf",
+            },
+        ]
+        feed = {
+            "key": "madeeasy-weekly",
+            "title": "Weekly Current Affairs - Made Easy",
+            "desc": "desc",
+            "link": meca.ME_WEEKLY,
+            "collect": lambda session, newest_id: candidates,
+            "max_items": 200,
+        }
+        written = {}
+        with patch.object(meca, "load_published", return_value={2277: legacy_xml}), \
+             patch.object(meca, "write_feed", side_effect=lambda f, xml, count: written.update(xml=xml, count=count)), \
+             patch.object(meca, "ARCHIVE_MODE", "link"):
+            count = meca.run_feed(None, feed)
+
+        self.assertEqual(count, 2)
+        self.assertNotIn("urn:meca:madeeasy-weekly:20261210", written["xml"])
+        self.assertIn("urn:meca:madeeasy-weekly:20261217", written["xml"])
+        self.assertIn("urn:meca:madeeasy-weekly:2277", written["xml"])
+
+
 if __name__ == "__main__":
     unittest.main()

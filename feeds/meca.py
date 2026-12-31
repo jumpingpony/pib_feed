@@ -4,9 +4,10 @@
 Two current-affairs PDF sources that publish no RSS:
 
   madeeasy-weekly    https://www.madeeasy.in/weekly-current-affairs
-        Weekly Current Affairs PDFs. The download form's `ft` filename is served
-        directly from `/uploads/Files/<ft>` (no captcha/lead), so the feed item
-        links and encloses the real PDF.
+        Weekly Current Affairs PDFs, enumerated via Made Easy's GraphQL API
+        (https://graph.madeeasy.in/graphql). Item URLs are short-lived signed
+        CloudFront links, so CI runs with MECA_ARCHIVE_MODE=archive to mirror
+        each PDF to GitHub Releases immediately after discovery.
 
   nextias-magazine   https://www.nextias.com/current-affairs-magazine
         Monthly Current Affairs magazines. The two latest are direct PDF links;
@@ -24,8 +25,6 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
-import hashlib
-import html
 import json
 import os
 import re
@@ -39,6 +38,14 @@ from cryptography.hazmat.primitives.padding import PKCS7
 
 ME = "https://www.madeeasy.in"
 ME_WEEKLY = ME + "/weekly-current-affairs"
+ME_GRAPHQL = "https://graph.madeeasy.in/graphql"
+ME_ORG = "madeeasy"
+ME_ROOT_LIST_ID = "cf336534-490e-4924-bdc9-d20bbcadfba1"
+ME_LISTS_QUERY = (
+    "query GetLists($listId: ID!) { "
+    "getLists(listId: $listId) { id name status listContent "
+    "{ id contentId type name url sortOrder } } }"
+)
 NX = "https://www.nextias.com"
 NX_MAG = NX + "/current-affairs-magazine"
 # NextIAS lists its magazine archive only through an AES-encrypted JSON API
@@ -109,58 +116,112 @@ def fetch(session: requests.Session, url: str) -> str | None:
 
 
 # --- source scrapers ----------------------------------------------------------
-DATE_RANGE_RE = re.compile(r"(\d{1,2})\s+([A-Za-z]+)\s*[-–]\s*(\d{1,2})\s+([A-Za-z]+),?\s*(\d{4})")
+DATE_RANGE_RE = re.compile(
+    r"(\d{1,2})\s+([A-Za-z]+)\s*[-\u2013]\s*(\d{1,2})\s+([A-Za-z]+)(?:,?\s*(\d{4}))?"
+)
 # NextIAS magazine titles: "May, 2026", "June 2025 (THE CRUX)", "January 2026 (THE CRUX)"
 NX_TITLE_RE = re.compile(r"([A-Za-z]+)[,]?\s+(20\d\d)")
+LIST_YEAR_RE = re.compile(r"\b(20\d\d)\b")
+
+
+def _month_num(name: str) -> int | None:
+    low = name.strip().lower()
+    return MONTHS_FULL.get(low) or MONTHS.get(low[:3])
+
+
+def _me_lists(session: requests.Session, list_id: str) -> list[dict]:
+    """Query Made Easy's GraphQL getLists endpoint for one list node."""
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "organization": ME_ORG,
+        "Origin": ME,
+        "Referer": ME_WEEKLY,
+    }
+    payload = {"query": ME_LISTS_QUERY, "variables": {"listId": list_id}}
+    last = None
+    for _ in range(RETRIES + 1):
+        try:
+            r = session.post(ME_GRAPHQL, json=payload, headers=headers, timeout=TIMEOUT)
+            if r.status_code == 200 and r.text:
+                data = r.json().get("data") or {}
+                return data.get("getLists") or []
+            last = f"HTTP {r.status_code}"
+        except (requests.RequestException, ValueError) as e:  # pragma: no cover - network
+            last = str(e)
+    if last:
+        print(f"  madeeasy graphql failed {list_id}: {last}", file=sys.stderr)
+    return []
+
+
+def _parse_me_date(name: str, list_year: int) -> tuple[dt.datetime | None, str]:
+    """Parse a Made Easy weekly item name into its end date and display title."""
+    norm = re.sub(r"\s*[-\u2013]\s*", " - ", " ".join(name.split()))
+    dm = DATE_RANGE_RE.search(norm)
+    if not dm:
+        return None, f"Weekly Current Affairs ({norm}, {list_year})"
+
+    start_mon = _month_num(dm.group(2))
+    end_mon = _month_num(dm.group(4))
+    end_year = int(dm.group(5)) if dm.group(5) else list_year
+    if not dm.group(5) and start_mon and end_mon and start_mon > end_mon:
+        # Cross-year weeks like "27 Dec - 02 Jan" live under the starting year.
+        end_year = list_year + 1
+
+    date = None
+    if end_mon:
+        try:
+            date = dt.datetime(end_year, end_mon, int(dm.group(3)), tzinfo=IST)
+        except ValueError:
+            date = None
+    title = (
+        f"Weekly Current Affairs ({norm})"
+        if dm.group(5)
+        else f"Weekly Current Affairs ({norm}, {end_year})"
+    )
+    return date, title
 
 
 def collect_made_easy(session: requests.Session, newest_id: int = 0) -> list[dict]:
-    page = fetch(session, ME_WEEKLY)
-    if not page:
-        return []
+    """Enumerate Made Easy weekly PDFs from the GraphQL root -> year -> month tree."""
+    years = _me_lists(session, ME_ROOT_LIST_ID)
     out, seen = [], set()
-    for m in re.finditer(
-        r'href="(https://www\.madeeasy\.in/madeeasyform/\?pd=(?P<pd>[^"&]+)[^"]*&ft=(?P<ft>[^"]+\.pdf))"',
-        page,
-    ):
-        ft = m.group("ft")
-        if ft in seen:
+    for year_node in years:
+        if year_node.get("status") != 1:
             continue
-        seen.add(ft)
-        title = html.unescape(m.group("pd")).strip()
-        # stable id from the numeric prefix of the filename (e.g. 2247purl_...)
-        idm = re.match(r"(\d+)", ft)
-        # stable across runs (hash() is salted per-process)
-        item_id = (
-            int(idm.group(1))
-            if idm
-            else int(hashlib.md5(ft.encode()).hexdigest(), 16) % (10**9)
-        )
-        date = None
-        dm = DATE_RANGE_RE.search(title)
-        if dm:  # use the range's end date
-            mon = MONTHS_FULL.get(dm.group(4).lower()) or MONTHS.get(dm.group(4)[:3].lower())
-            if mon:
-                try:
-                    date = dt.datetime(int(dm.group(5)), mon, int(dm.group(3)), tzinfo=IST)
-                except ValueError:
-                    date = None
-        # The download form's `ft` filename is served directly from /uploads/Files/
-        # (no captcha/lead needed), so link and archive the real PDF.
-        pdf = f"{ME}/uploads/Files/{ft}"
-        arch = f"madeeasy_weekly_{date.strftime('%Y-%m-%d')}.pdf" if date else f"madeeasy_{ft}"
-        if item_id <= newest_id:
+        ym = LIST_YEAR_RE.search(str(year_node.get("name") or ""))
+        if not ym:
             continue
-        out.append(
-            {
-                "id": item_id,
-                "link": pdf,
-                "title": title,
-                "date": date,
-                "pdf": pdf,
-                "archival_name": arch,
-            }
-        )
+        list_year = int(ym.group(1))
+        # Include the year prior to ARCHIVE_MIN_YEAR only if it can spill forward.
+        if list_year < ARCHIVE_MIN_YEAR:
+            continue
+        for month_node in _me_lists(session, str(year_node.get("id") or "")):
+            if month_node.get("status") != 1:
+                continue
+            for item in month_node.get("listContent") or []:
+                pdf = (item.get("url") or "").strip()
+                name = (item.get("name") or "").strip()
+                if not pdf or not name or (item.get("type") or "").lower() != "pdf":
+                    continue
+                date, title = _parse_me_date(name, list_year)
+                if not date:
+                    continue
+                # YYYYMMDD sorts strictly above legacy numeric filename ids (<= 2277).
+                item_id = int(date.strftime("%Y%m%d"))
+                if item_id in seen or item_id <= newest_id:
+                    continue
+                seen.add(item_id)
+                out.append(
+                    {
+                        "id": item_id,
+                        "link": ME_WEEKLY,
+                        "title": title,
+                        "date": date,
+                        "pdf": pdf,
+                        "archival_name": f"madeeasy_weekly_{date.strftime('%Y-%m-%d')}.pdf",
+                    }
+                )
     return out
 
 
@@ -453,11 +514,20 @@ def write_manifest(key: str, entries: list[dict]) -> None:
 def run_feed(session: requests.Session, feed: dict) -> int:
     print(f"[{feed['key']}]")
     existing = load_published(session, feed["key"])
+    # Guard against re-emitting legacy items whose id scheme changed (e.g.
+    # madeeasy-weekly switched from filename prefixes like 2277 to YYYYMMDD).
+    existing_archival = {
+        m.group(0)
+        for block in existing.values()
+        for m in re.finditer(r"madeeasy_weekly_\d{4}-\d{2}-\d{2}\.pdf", block)
+    }
     arts = feed["collect"](session, max(existing, default=0))
     kept_arts, manifest = 0, []
     for art in arts:
         year = art["date"].year if art["date"] else None
         if year is None or year < ARCHIVE_MIN_YEAR:  # only feed/archive from min year on
+            continue
+        if art.get("archival_name") in existing_archival:
             continue
         existing[art["id"]] = render_item(feed["key"], art).strip()
         kept_arts += 1
